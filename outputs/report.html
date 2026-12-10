@@ -93,7 +93,11 @@ footer{margin-top:72px;padding-top:20px;border-top:1px solid var(--rule);color:v
   table{display:block;overflow-x:auto}
 }
 
-main,p,li,td{overflow-wrap:anywhere}
+p,li{overflow-wrap:break-word}
+td.n .note{display:block;white-space:normal;text-align:right;width:30ch;margin-left:auto}
+td:first-child{min-width:11ch}
+th.n{text-align:right;padding-left:12px}
+.grid2:has(table){grid-template-columns:1fr;gap:0}
 </style>
 </head>
 <body>
@@ -785,6 +789,16 @@ main,p,li,td{overflow-wrap:anywhere}
       merge(base(t), {margin: {l: 150, r: 16, t: 40, b: 10}, xaxis: {type: 'log', title: {text: 'ОШ соцсетей «чаще раза в час» (лог. шкала)'}, tickvals: [1, 1.25, 1.5, 2, 2.5]},
         shapes: [{type: 'line', x0: 1, x1: 1, yref: 'paper', y0: 0, y1: 1, line: {color: t.ref, width: 1.5, dash: 'dot'}}]}));
   }
+
+  // right-align the header of every column whose cells are all numeric (class "n")
+  document.querySelectorAll('table').forEach(tb => {
+    const rows = Array.from(tb.rows), head = rows.find(r => r.querySelector('th'));
+    if (!head) return;
+    Array.from(head.cells).forEach((th, i) => {
+      const cells = rows.filter(r => r !== head && r.cells.length === head.cells.length).map(r => r.cells[i]);
+      if (cells.length && cells.every(c => c.classList.contains('n'))) th.classList.add('n');
+    });
+  });
 
   const R = {hero_o: hero, eda_o: eda, eda_s: eda, dist_w: dist, sp_y: spear, fo_o: forest, mo_o: models, fe_o: features, im_o: importance};
   const ALL = [hero, eda, dist, miss, weights, spear, forest, temporal, robust, models, features, importance, adjusted];
