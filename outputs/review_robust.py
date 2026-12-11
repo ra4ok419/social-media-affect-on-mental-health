@@ -1,0 +1,277 @@
+"""Re-analysis for external reviewers (tasks 4-7): 8-level SM, leave-one-cluster-out,
+selection flow, missingness (not asked vs item nonresponse, IPW, delta/tipping MI).
+Run from repo root: python outputs/review_robust.py
+Imports helpers from analysis.py / robustness.py without modifying them."""
+from __future__ import annotations
+
+import contextlib
+import io
+import sys
+import time
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.imputation.mice import MICEData
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analysis import SEED, fit_weighted_cluster_logit, format_p, load_and_prepare, wald_block_f_test  # noqa: E402
+import robustness as rb  # noqa: E402
+
+SLEEP, GRADE = rb.SLEEP_TERM, rb.GRADE_TERM
+COV = f"sex_f + {SLEEP} + cyberbullied + {GRADE} + active_d"
+COLS = ["sex_f", "sleep", "cyberbullied", "grade", "active_d"]
+OUTS = ["sad_hopeless", "pmh_high"]
+RAW = {"sad_hopeless": "sad_hopeless", "pmh_high": "poor_mental_health"}
+REF = {(2023, "sad_hopeless"): 1.65, (2023, "pmh_high"): 2.46, (2025, "sad_hopeless"): 1.64, (2025, "pmh_high"): 1.34}
+SM8 = rb.SM8_KEY
+fmt = lambda r: f"{r['OR']:.2f} [{r['CI_lo']:.2f}, {r['CI_hi']:.2f}]"
+
+
+def hdr(t):
+    print("\n" + "=" * 100 + f"\n{t}\n" + "=" * 100)
+
+
+def wprev(d, col):
+    d = d[d[col].notna()]
+    return (np.average(d[col], weights=d["WEIGHT"]) * 100) if len(d) else np.nan
+
+
+df = load_and_prepare()
+df["sm8"] = df["social_media"].map(lambda v: str(int(v)) if pd.notna(v) else None)
+df["sm_hi"] = np.where(df["social_media"].notna(), (df["social_media"] >= 6).astype(float), np.nan)
+W = {y: df[df.year == y].copy() for y in (2023, 2025)}
+
+# ---------------------------------------------------------------- TASK 4
+hdr("TASK 4: FULL MODEL WITH 8 SEPARATE SOCIAL-MEDIA LEVELS (ref = 1)")
+print("Note: the 5-group scheme (1 / 2-5 / 6 / 7 / 8) was chosen AFTER exploratory data analysis (EDA), i.e. data-driven.")
+base_fit = {}
+for y, d in W.items():
+    for o in OUTS:
+        f5, c5 = rb.full_formula_and_cols(o)
+        fit5 = fit_weighted_cluster_logit(d, f5, c5)
+        base_fit[(y, o)] = fit5
+        assert round(fit5["table"].loc[SM8, "OR"], 2) == REF[(y, o)], (y, o, fit5["table"].loc[SM8, "OR"])
+        fit = fit_weighted_cluster_logit(d, f"{o} ~ C(sm8, Treatment('1')) + {COV}", [o, "sm8"] + COLS)
+        assert fit["n"] == fit5["n"]
+        F, q, ddf, p = wald_block_f_test(fit, "sm8")
+        print(f"\n--- {y} {o}: n={fit['n']}, G={fit['n_clusters']}, H={fit['n_strata']}, df={ddf}; block (7 terms) F({q},{ddf})={F:.2f}, p={format_p(p)}")
+        print(f"  {'level':<5s} {'n_raw(outcome obs)':>18s} {'w.prev%':>8s} | {'n_model':>7s} {'OR [95% CI]':>20s} {'p':>8s}")
+        dm = d.loc[fit["data_index"]]
+        for lv in range(1, 9):
+            sub = d[d.sm8 == str(lv)]
+            nraw = int(sub[o].notna().sum())
+            nm = int((dm.sm8 == str(lv)).sum())
+            if lv == 1:
+                print(f"  {lv:<5d} {nraw:18d} {wprev(sub, o):8.2f} | {nm:7d} {'ref':>20s} {'':>8s}")
+            else:
+                r = fit["table"].loc[f"C(sm8, Treatment('1'))[T.{lv}]"]
+                print(f"  {lv:<5d} {nraw:18d} {wprev(sub, o):8.2f} | {nm:7d} {fmt(r):>20s} {format_p(r['p']):>8s}")
+
+# ---------------------------------------------------------------- TASK 5
+hdr("TASK 5: LEAVE-ONE-CLUSTER-OUT (refit full model dropping each (year,STRATUM,PSU) cluster)")
+warnings.filterwarnings("ignore")
+t0 = time.perf_counter()
+for y, d in W.items():
+    for o in OUTS:
+        f5, c5 = rb.full_formula_and_cols(o)
+        fcdc = f"{o} ~ sm_hi + {COV}"
+        ccdc = [o, "sm_hi"] + COLS
+        full5 = base_fit[(y, o)]
+        fullc = fit_weighted_cluster_logit(d, fcdc, ccdc)
+        orc0 = fullc["table"].loc["sm_hi", "OR"]
+        dcc = d.loc[full5["data_index"]]
+        clusters = sorted(dcc.cluster.unique())
+        rows = []
+        for c in clusters:
+            sub = d[d.cluster != c]
+            a = fit_weighted_cluster_logit(sub, f5, c5)["table"].loc[SM8]
+            b = fit_weighted_cluster_logit(sub, fcdc, ccdc)["table"].loc["sm_hi"]
+            rows.append((c, a["OR"], a["p"], b["OR"], b["p"]))
+        r = pd.DataFrame(rows, columns=["cluster", "or8", "p8", "orc", "pc"])
+        # share of model-sample weight of each cluster for context
+        wsh = dcc.groupby("cluster")["WEIGHT"].sum() / dcc["WEIGHT"].sum() * 100
+        nn = dcc.groupby("cluster").size()
+        r["w_pct"] = r.cluster.map(wsh)
+        r["n"] = r.cluster.map(nn)
+        print(f"\n--- {y} {o}: {len(clusters)} clusters; full-sample OR8 = {full5['table'].loc[SM8,'OR']:.2f}, CDC 6-8 vs 1-5 OR = {orc0:.2f} [{fullc['table'].loc['sm_hi','CI_lo']:.2f}, {fullc['table'].loc['sm_hi','CI_hi']:.2f}]")
+        print(f"  OR 8 vs 1      : min {r.or8.min():.2f}  max {r.or8.max():.2f}; max p {r.p8.max():.4f} (share of refits with p<0.05: {(r.p8<0.05).mean()*100:.1f}%)")
+        print(f"  OR 6-8 vs 1-5  : min {r.orc.min():.2f}  max {r.orc.max():.2f}; max p {r.pc.max():.4f} (share with p<0.05: {(r.pc<0.05).mean()*100:.1f}%)")
+        for lab, col, asc in [("OR8 lowest (drop -> lowest)", "or8", True), ("OR8 highest", "or8", False), ("CDC lowest", "orc", True), ("CDC highest", "orc", False)]:
+            top = r.sort_values(col, ascending=asc).head(3)
+            print(f"  {lab}: " + "; ".join(f"{a.cluster} (OR={getattr(a, col):.2f}, n={a.n}, w={a.w_pct:.1f}%)" for a in top.itertuples()))
+print(f"[LOCO time {time.perf_counter()-t0:.0f}s]")
+
+# ---------------------------------------------------------------- TASK 6
+hdr("TASK 6: SELECTION FLOW (n, sum of weights, clusters, weighted outcome share %)")
+flow_n = {}
+for y, d in W.items():
+    for o in OUTS:
+        raw = RAW[o]
+        s1 = d
+        s2 = d[d.social_media.notna()]
+        s3 = s2[s2[o].notna()]
+        cc = s3.dropna(subset=COLS + ["sm_grp"])
+        steps = [("all rows", s1), ("answered social media", s2), ("answered outcome (and SM)", s3), ("complete for all covariates", cc)]
+        print(f"\n--- {y} {o}")
+        print(f"  {'step':<30s} {'n':>6s} {'sum W':>10s} {'clusters':>8s} {'w.outcome %':>12s}")
+        ns = []
+        for lab, s in steps:
+            share = wprev(s, o)  # among rows with outcome observed
+            print(f"  {lab:<30s} {len(s):6d} {s.WEIGHT.sum():10.1f} {s.cluster.nunique():8d} {share:12.2f}")
+            ns.append(len(s))
+        assert all(a >= b for a, b in zip(ns, ns[1:])), ns
+        assert ns[3] == base_fit[(y, o)]["n"]
+        flow_n[(y, o)] = ns
+        ob = d[d[o].notna()]
+        exc = ob.drop(index=cc.index)
+        print(f"  weighted outcome share among rows with outcome observed: included (complete) {wprev(cc, o):.2f}% (n={len(cc)}) vs excluded {wprev(exc, o):.2f}% (n={len(exc)})")
+        print(f"  unweighted: included {cc[o].mean()*100:.2f}% vs excluded {exc[o].mean()*100:.2f}%")
+
+# ---------------------------------------------------------------- TASK 7a
+hdr("TASK 7a: SOCIAL MEDIA MISSING = 'NOT ASKED' (cluster fully missing) vs ITEM NONRESPONSE")
+asked_mask = {}
+for y, d in W.items():
+    share = d.groupby("cluster")["social_media"].transform(lambda s: s.isna().mean())
+    na = share == 1.0
+    asked_mask[y] = ~na
+    nm = d.social_media.isna()
+    print(f"\n{y}: rows {len(d)}, clusters {d.cluster.nunique()}; SM missing {int(nm.sum())} ({nm.mean()*100:.1f}%)")
+    print(f"  not asked: {d[na].cluster.nunique()} clusters, {int(na.sum())} rows ({na.mean()*100:.1f}% of rows, {d.WEIGHT[na].sum()/d.WEIGHT.sum()*100:.1f}% of weight)")
+    inr = nm & ~na
+    asked = ~na
+    print(f"  item nonresponse in asked clusters: {int(inr.sum())} rows = {inr.sum()/asked.sum()*100:.1f}% of {int(asked.sum())} asked-cluster rows ({d.WEIGHT[inr].sum()/d.WEIGHT[asked].sum()*100:.1f}% of their weight)")
+    assert int(na.sum()) + int(inr.sum()) == int(nm.sum())
+    if y == 2023:
+        assert d[na].cluster.nunique() == 10 and int(na.sum()) == 3860
+    else:
+        assert d[na].cluster.nunique() == 2
+
+print("\nOutcome items missing by design (cluster 100% missing the outcome):")
+for y, d in W.items():
+    for o in OUTS:
+        sh = d.groupby("cluster")[o].transform(lambda v: v.isna().mean())
+        print(f"  {y} {o}: {d[sh == 1.0].cluster.nunique()} clusters, {int((sh == 1.0).sum())} rows")
+
+# ---------------------------------------------------------------- TASK 7b
+hdr("TASK 7b: IPW FOR COMPLETE-CASE SELECTION (within clusters where SM AND the outcome were asked)")
+print("P(complete) ~ sex (+missing cat), grade (+missing cat), stratum; weighted logit (freq weights = WEIGHT); final weight = WEIGHT / p_hat, the product WEIGHT / p_hat is trimmed at its 99th percentile.")
+print("'complete' = outcome, social media and all covariates non-missing. Weights are treated as FIXED: uncertainty of p_hat and of the trimming is not propagated, and the response model ignores clustering, so CIs/p are approximate.")
+print("Population: clusters where SM was asked AND the given outcome was asked (clusters missing either item by design are dropped per outcome); not comparable with the 89-/55-cluster population.")
+for y, d0 in W.items():
+    for o in OUTS:
+        osh = d0.groupby("cluster")[o].transform(lambda v: v.isna().mean())
+        d = d0[asked_mask[y] & (osh < 1.0)].copy()
+        d["sexc"] = d.sex.fillna(-1).astype(int).astype(str)
+        d["gradec"] = d.grade.fillna(-1).astype(int).astype(str)
+        f5, c5 = rb.full_formula_and_cols(o)
+        d["cmp"] = d[c5].notna().all(axis=1).astype(float)
+        m = smf.glm("cmp ~ C(sexc) + C(gradec) + C(stratum_id)", data=d, family=sm.families.Binomial(), freq_weights=d.WEIGHT).fit()
+        d["ph"] = m.predict(d)
+        cc = d[d.cmp == 1].copy()
+        w = cc.WEIGHT / cc.ph
+        cap = w.quantile(0.99)
+        cc["WEIGHT"] = np.minimum(w, cap)
+        assert (cc.WEIGHT > 0).all() and np.isfinite(cc.WEIGHT).all()
+        ipw = fit_weighted_cluster_logit(cc, f5, c5)
+        cc0 = fit_weighted_cluster_logit(d[d.cmp == 1], f5, c5)
+        F0, q, ddf, p0 = wald_block_f_test(cc0, "sm_grp")
+        F1, q, ddf1, p1 = wald_block_f_test(ipw, "sm_grp")
+        assert round(cc0["table"].loc[SM8, "OR"], 2) == REF[(y, o)]
+        print(f"\n--- {y} {o}: asked rows {len(d)}, complete {int(d.cmp.sum())} ({d.cmp.mean()*100:.1f}%); p_hat range {d.ph.min():.3f}-{d.ph.max():.3f}; IPW weight cap (99th pct) {cap:.3f}; max/min weight ratio {cc.WEIGHT.max()/cc.WEIGHT.min():.1f}; Kish n_eff {rb.kish_neff(cc.WEIGHT.to_numpy()):.0f} of {len(cc)}")
+        print(f"  {'':<14s} {'OR 8 vs 1 [CI]':>20s} {'p':>8s} {'block F':>9s} {'block p':>8s}   CDC-free terms: OR 7 / OR 6")
+        for lab, f, FF, pp in [("complete-case", cc0, F0, p0), ("IPW", ipw, F1, p1)]:
+            t = f["table"]
+            print(f"  {lab:<14s} {fmt(t.loc[SM8]):>20s} {format_p(t.loc[SM8,'p']):>8s} {FF:9.2f} {format_p(pp):>8s}   {t.loc[rb.SM_KEYS[2],'OR']:.2f} / {t.loc[rb.SM_KEYS[1],'OR']:.2f}")
+
+# ---------------------------------------------------------------- TASK 7c
+hdr("TASK 7c: DELTA / TIPPING ANALYSIS (2023, MICEData PMM, m = 20 as in robustness.py)")
+d23 = W[2023]
+ask = d23[asked_mask[2023]].reset_index(drop=True)
+ask["cl_sm_miss"] = ask.groupby("cluster")["social_media"].transform(lambda s: s.isna().mean())
+st = pd.get_dummies(ask["stratum_id"], prefix="st", drop_first=True, dtype=float)
+imp_df = pd.concat([ask[rb.RAW_IMP_VARS + ["WEIGHT", "cl_sm_miss"]], st], axis=1).reset_index(drop=True)
+obs = {c: ask[c].notna().to_numpy() for c in rb.RAW_IMP_VARS}
+sm_miss = ~obs["social_media"]
+print(f"Asked-cluster rows {len(ask)}; rows with imputed social_media (item nonresponse): {int(sm_miss.sum())}; of those with sad_hopeless observed {int((sm_miss & obs['sad_hopeless']).sum())}, pmh observed {int((sm_miss & obs['poor_mental_health']).sum())}")
+M = 20
+np.random.seed(SEED)
+md = MICEData(imp_df, rng=SEED)
+md.update_all(10)
+imps = []
+for j in range(M):
+    if j > 0:
+        md.update_all(4)
+    s_ = md.next_sample().copy()
+    x = s_[rb.RAW_IMP_VARS].copy()
+    for c in ["WEIGHT", "stratum_id", "cluster"]:
+        x[c] = ask[c].to_numpy()
+    imps.append(x)
+yobs = {"sad_hopeless": ask["sad_hopeless"].to_numpy(dtype=float),
+        "pmh_high": np.where(ask["poor_mental_health"].notna(), (ask["poor_mental_health"] >= 4).astype(float), np.nan)}
+
+
+def tip_cell(k1, k0, o):
+    """Shift imputed SM by k1 for non-responders with outcome=1 and by k0 for outcome=0."""
+    f5, c5 = rb.full_formula_and_cols(o)
+    mid = obs[RAW[o]]
+    y = yobs[o]
+    fits = []
+    for x in imps:
+        xs = x.copy()
+        sh = np.where(y == 1, k1, k0)
+        v = xs["social_media"].to_numpy(dtype=float)
+        v = np.where(sm_miss, np.clip(v + sh, 1, 8), v)
+        xs["social_media"] = v
+        xs = rb.derive_analysis_cols(xs)
+        fits.append(fit_weighted_cluster_logit(xs.loc[mid], f5, c5, n_total_override=len(ask)))
+    dfc = fits[0]["df_design"]
+    names = list(fits[0]["res"].params.index)
+    pooled = rb.pool_rubin_scalar(np.array([f["res"].params[SM8] for f in fits]), np.array([f["res"].bse[SM8] ** 2 for f in fits]), dfc)
+    idx = [names.index(q) for q in rb.SM_KEYS]
+    d1 = rb.pool_d1_block([f["res"].params.to_numpy()[idx] for f in fits], [f["res"].cov_params().to_numpy()[np.ix_(idx, idx)] for f in fits], dfc)
+    return pooled, d1
+
+
+def show(title, cells):
+    print(f"\n  {title}")
+    print(f"  {'k1(y=1)':>8s} {'k0(y=0)':>8s} | {'sad: OR8 [CI]':>20s} {'p(OR8)':>8s} {'block p':>8s} | {'pmh: OR8 [CI]':>20s} {'p(OR8)':>8s} {'block p':>8s}")
+    lost = {o: [] for o in OUTS}
+    for k1, k0 in cells:
+        cs = []
+        for o in OUTS:
+            pl, d1 = tip[(k1, k0, o)]
+            cs.append(f"{fmt(pl):>20s} {format_p(pl['p']):>8s} {format_p(d1['p_reiter']):>8s}")
+            if not (d1["p_reiter"] < 0.05 and pl["OR"] > 1):
+                lost[o].append((k1, k0))
+        print(f"  {k1:>+8d} {k0:>+8d} | " + " | ".join(cs))
+    for o in OUTS:
+        print(f"  {o}: cells where conclusion (block p<0.05 and OR8>1) fails: {lost[o] if lost[o] else 'none in this grid'}")
+
+
+tip = {}
+uni = [-7, -2, -1, 0, 1, 2, 7]
+diff = [(k, 0) for k in (-7, -2, -1, 1, 2, 7)] + [(0, k) for k in (-7, -2, -1, 1, 2, 7)]
+for k1, k0 in [(k, k) for k in uni] + diff:
+    for o in OUTS:
+        tip[(k1, k0, o)] = tip_cell(k1, k0, o)
+show("(i) UNIFORM shift (k1 = k0 = k; non-differential, cannot reverse the sign by construction)", [(k, k) for k in uni])
+show("(ii) OUTCOME-DEPENDENT shift (MNAR): non-responders with outcome=1 shifted by k1 (k0=0), or with outcome=0 by k0 (k1=0)", diff)
+print("  (+-7 = extreme bounding: imputed SM pushed to 8 / 1 for nearly all affected non-responders; k clipped to 1..8; only rows with observed outcome enter the model.)")
+print("  Tipping: smallest |shift| at which the conclusion is lost = see 'fails' lines; 'none in this grid' means no tipping within the grid.")
+tip = {(k1, k0, o): v for (k1, k0, o), v in tip.items()}
+
+# self-check vs plain MICE (m=20) from robustness.py
+cc_fits = rb.verify_reference_cc_models(d23)
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    plain = rb.run_task_1_mi(d23, cc_fits)
+for o in OUTS:
+    po = plain["outcomes"][o]["pooled"][SM8]["OR"]
+    mine = tip[(0, 0, o)][0]["OR"]
+    print(f"  check k=0 {o}: OR8 here (m=20) {mine:.3f} vs plain MICE m=20 {po:.3f}")
+    assert abs(np.log(mine / po)) < 0.10, (o, mine, po)
+print("\nALL SELF-CHECKS PASSED")

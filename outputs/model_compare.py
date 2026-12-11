@@ -58,6 +58,12 @@ from sklearn.metrics import average_precision_score, log_loss, roc_auc_score
 from sklearn.model_selection import StratifiedGroupKFold
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, PolynomialFeatures, StandardScaler
+import sklearn
+
+# l1_ratio=1.0 without explicit penalty is Lasso only on scikit-learn >= 1.8 (older versions silently fit L2)
+assert tuple(int(x) for x in sklearn.__version__.split(".")[:2]) >= (1, 8), (
+    f"scikit-learn >= 1.8 required (found {sklearn.__version__}): Lasso via l1_ratio=1.0 would silently be L2"
+)
 
 # Import reviewed helper from outputs/analysis.py without modifying it
 SCRIPT_DIR = Path(__file__).resolve().parent

@@ -13,7 +13,7 @@ Extends the reviewed main analysis (outputs/analysis.py) without modifying it:
         weighted Brier score, weighted O/E ratio, calibration-in-the-large (CITL),
         calibration slope (with cluster-robust t(G-H) tests of H0: CITL=0 and
         H0: slope=1).
-  B3. Updating with a small share of 2025 schools (nested cluster pools):
+  B3. Updating with a small share of 2025 PSU clusters (nested cluster pools):
       - 50 repeats (seeds 42..91): random order of 2025 clusters (year, STRATUM, PSU);
         first 30% (rounded, >=3) = update pool, rest = fixed TEST set; 10% and 20%
         nested prefixes of the update pool. Descriptive (split-to-split variability).
@@ -445,7 +445,7 @@ def run_b2_transfer_no_update(df: pd.DataFrame) -> dict[str, dict]:
 
 
 # =============================================================================
-# B3: Updating with a Small Share of 2025 Schools (Descriptive, 50 Repeats)
+# B3: Updating with a Small Share of 2025 PSU Clusters (Descriptive, 50 Repeats)
 # =============================================================================
 B3_N_REPEATS = 50
 B3_SEEDS = list(range(42, 42 + B3_N_REPEATS))
