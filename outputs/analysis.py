@@ -56,8 +56,9 @@ np.random.seed(SEED)
 
 # Paths relative to this script
 ROOT = Path(__file__).resolve().parent.parent
-DATA_PATH = ROOT / "outputs" / "data" / "yrbs_2023_2025.csv"
 FIG_DIR = ROOT / "outputs" / "figures"
+
+from data_loader import DATA_PATH, SM_GRP_ORDER, load_and_prepare  # noqa: E402,F401  (moved; re-exported)
 
 SM_RAW_LABELS = {
     1: "Do not use",
@@ -70,7 +71,6 @@ SM_RAW_LABELS = {
     8: ">Once/hr",
 }
 
-SM_GRP_ORDER = ["1", "2-5", "6", "7", "8"]
 SM_GRP_LABELS = {
     "1": "1: Do not use",
     "2-5": "2-5: Monthly to ~1/day",
@@ -78,52 +78,6 @@ SM_GRP_LABELS = {
     "7": "7: ~Once/hr",
     "8": "8: >Once/hr",
 }
-
-
-def load_and_prepare() -> pd.DataFrame:
-    """Load EDA CSV and derive analysis columns without altering raw codes."""
-    df = pd.read_csv(DATA_PATH)
-    assert len(df) == 30813, f"Expected 30813 rows, got {len(df)}"
-    assert (df["year"] == 2023).sum() == 20103
-    assert (df["year"] == 2025).sum() == 10710
-
-    # Dichotomised second outcome: poor_mental_health codes 4-5 vs 1-3 (NaN preserved)
-    df["pmh_high"] = np.where(
-        df["poor_mental_health"].notna(),
-        (df["poor_mental_health"] >= 4).astype(float),
-        np.nan,
-    )
-
-    # EDA 5-level grouping of social_media: 1 / 2-5 / 6 / 7 / 8
-    df["sm_grp"] = pd.Series(
-        np.select(
-            [
-                df["social_media"] == 1,
-                df["social_media"].between(2, 5),
-                df["social_media"] == 6,
-                df["social_media"] == 7,
-                df["social_media"] == 8,
-            ],
-            SM_GRP_ORDER,
-            default=None,
-        ),
-        index=df.index,
-    )
-
-    # Binary sex indicator: 1=Female, 0=Male (ref=Male so Female OR > 1)
-    df["sex_f"] = np.where(df["sex"].notna(), (df["sex"] == 1).astype(float), np.nan)
-
-    # Active days shifted to 0..7 days/week (linear 1-day spacing)
-    df["active_d"] = df["active_days"] - 1.0
-
-    # Unique stratum (year, STRATUM) and unique PSU cluster (year, STRATUM, PSU)
-    df["stratum_id"] = (
-        df["year"].astype(int).astype(str) + "_" + df["STRATUM"].astype(int).astype(str)
-    )
-    df["cluster"] = (
-        df["stratum_id"] + "_" + df["PSU"].astype(int).astype(str)
-    )
-    return df
 
 
 def weighted_prev(sub: pd.DataFrame, outcome_col: str) -> tuple[int, float, float]:

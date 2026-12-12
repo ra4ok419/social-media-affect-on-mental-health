@@ -12,7 +12,7 @@ Inference study (not prediction) answering two questions:
 Reuses reviewed helpers without modifying existing scripts:
   - outputs/analysis.py: load_and_prepare, fit_weighted_cluster_logit,
     wald_block_f_test, linear_contrast_t_test, print_or_table
-  - outputs/feature_expansion.py: load_aligned_expanded_dataset
+  - outputs/data_loader.py: load_aligned_expanded_dataset
 
 Deliverables produced by this script:
   - Console output (all numbers for outputs/adjusted_subgroups_report.md)
@@ -54,7 +54,7 @@ from analysis import (  # noqa: E402
     wald_block_f_test,
     weighted_prev,
 )
-from feature_expansion import load_aligned_expanded_dataset  # noqa: E402
+from data_loader import load_aligned_expanded_dataset  # noqa: E402
 
 np.random.seed(SEED)
 

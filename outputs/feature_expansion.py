@@ -20,14 +20,14 @@ Architecture & guarantees:
     with seeds 42-44, inner 3-fold StratifiedGroupKFold with seed=rep_seed*100+split,
     scoring=weighted ROC-AUC, WEIGHT as sample_weight, all preprocessing inside Pipelines):
       B6  : Unpenalized LR on the 6 base features (asserts exact reproduction of 0.7458 / 0.7053)
-      B16 : Unpenalized LR on 6 base + 9 kept new features (15 features, one-hot incl. missing)
-      L16 : L2 LR on 15 features (StandardScaler; C in {0.001, 0.01, 0.1, 1, 10})
-      G16 : LightGBM on 15 features (ordinal + nominal categoricals, missing as code 0;
+      B15 : Unpenalized LR on 6 base + 9 kept new features (15 features, one-hot incl. missing)
+      L15 : L2 LR on 15 features (StandardScaler; C in {0.001, 0.01, 0.1, 1, 10})
+      G15 : LightGBM on 15 features (ordinal + nominal categoricals, missing as code 0;
             num_leaves {2,3,7,15} x lr {0.01,0.03,0.1} x n_estimators {100,300}; n_jobs=1)
-      N16 : Torch MLP on 15 features (epochs {10,15,25} x wd {1e-3,1e-2} x sizes {(32,16),(64,32)})
+      N15 : Torch MLP on 15 features (epochs {10,15,25} x wd {1e-3,1e-2} x sizes {(32,16),(64,32)})
   - Computes train-fold vs test-fold weighted ROC-AUC (overfitting gap), 2025 out-of-time
-    transfer (asserting B6 reproduces 0.7201 / 0.7002), 2025 permutation importance for B16
-    and G16 (30 repeats), and saves outputs/figures/13_feature_expansion.png.
+    transfer (asserting B6 reproduces 0.7201 / 0.7002), 2025 permutation importance for B15
+    and G15 (30 repeats), and saves outputs/figures/13_feature_expansion.png.
 
 Run from workspace root:
     python outputs/feature_expansion.py
@@ -36,7 +36,6 @@ Run from workspace root:
 from __future__ import annotations
 
 import itertools
-import re
 import sys
 import time
 import warnings
@@ -66,8 +65,16 @@ ROOT = SCRIPT_DIR.parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from analysis import FIG_DIR, SEED, SM_GRP_ORDER, load_and_prepare  # noqa: E402
-from eda import load_wave, parse_sas_input  # noqa: E402
+from analysis import FIG_DIR, SEED, SM_GRP_ORDER  # noqa: E402
+from data_loader import (  # noqa: E402,F401  (moved; re-exported)
+    CANDIDATE_NEW_FEATURES,
+    FORBIDDEN_COL_NAMES,
+    FORBIDDEN_LABEL_SUBSTRINGS,
+    FORBIDDEN_SAS_2023,
+    FORBIDDEN_SAS_2025,
+    load_aligned_expanded_dataset,
+    parse_sas_formats_full,
+)
 from model_compare import (  # noqa: E402
     BASE_FEATURES,
     N_INNER_SPLITS,
@@ -87,20 +94,6 @@ from model_compare_extra import TorchMLPClassifier  # noqa: E402
 np.random.seed(SEED)
 torch.set_num_threads(4)
 
-# Fixed pre-specified list of 10 candidate new features: (col_name, label_ru_short, sas23, sas25, kind)
-CANDIDATE_NEW_FEATURES: list[tuple[str, str, str, str, str]] = [
-    ("raceeth", "Race/ethnicity", "RACEETH", "RACEETH", "nominal"),
-    ("sex_identity", "Sexual identity", "Q64", "Q62", "nominal"),
-    ("bullied_school", "Bullied at school", "Q24", "Q23", "binary"),
-    ("ace_emot_abuse", "Parental emot. abuse", "Q89", "Q88", "ordinal"),
-    ("ace_phys_abuse", "Parental phys. abuse", "Q90", "Q89", "ordinal"),
-    ("school_close", "School connectedness", "Q103", "Q102", "ordinal"),
-    ("parent_monitor", "Parental monitoring", "Q104", "Q104", "ordinal"),
-    ("unstable_housing", "Unstable housing", "Q86", "Q84", "nominal"),
-    ("curr_vape", "Current vaping", "Q36", "Q36", "ordinal"),
-    ("curr_alcohol", "Current alcohol", "Q42", "Q41", "ordinal"),
-]
-
 BASE_FEATURE_LABELS = {
     "social_media": "Social media",
     "sex_f": "Sex (Female)",
@@ -110,23 +103,6 @@ BASE_FEATURE_LABELS = {
     "active_days": "Active days",
 }
 
-# Forbidden mental-health / suicide variables (leakage guard)
-FORBIDDEN_SAS_2023 = {"Q26", "Q27", "Q28", "Q29", "Q30", "Q84"}
-FORBIDDEN_SAS_2025 = {"Q26", "Q27", "Q28", "Q29", "Q30", "Q81", "Q82"}
-FORBIDDEN_COL_NAMES = {
-    "sad_hopeless",
-    "poor_mental_health",
-    "pmh_high",
-    "considered_suicide",
-    "get_help_emotions",
-}
-FORBIDDEN_LABEL_SUBSTRINGS = [
-    "sad or hopeless",
-    "suicide",
-    "mental health",
-    "help with emotions",
-]
-
 # Reference values for B6 (must reproduce model_compare.py exactly)
 REF_CV_AUC_W = {"sad_hopeless": 0.7458, "pmh_high": 0.7053}
 REF_2025_AUC_W = {"sad_hopeless": 0.7201, "pmh_high": 0.7002}
@@ -134,199 +110,27 @@ REF_2025_OE_W = {"sad_hopeless": 0.8431, "pmh_high": 0.8151}
 
 MODEL_SPECS = [
     ("B6", "B6. LR (6 base)", "linear6"),
-    ("B16", "B16. LR (6+9 unpen.)", "linear15"),
-    ("L16", "L16. LR L2 (6+9)", "linear15"),
-    ("G16", "G16. LightGBM (6+9)", "tree15"),
-    ("N16", "N16. MLP (6+9)", "neural15"),
+    ("B15", "B15. LR (6+9 unpen.)", "linear15"),
+    ("L15", "L15. LR L2 (6+9)", "linear15"),
+    ("G15", "G15. LightGBM (6+9)", "tree15"),
+    ("N15", "N15. MLP (6+9)", "neural15"),
 ]
 
 PARAM_GRIDS: dict[str, dict[str, list]] = {
-    "L16": {
+    "L15": {
         "clf__C": [0.001, 0.01, 0.1, 1.0, 10.0],
     },
-    "G16": {
+    "G15": {
         "clf__num_leaves": [2, 3, 7, 15],
         "clf__learning_rate": [0.01, 0.03, 0.1],
         "clf__n_estimators": [100, 300],
     },
-    "N16": {
+    "N15": {
         "clf__epochs": [10, 15, 25],
         "clf__weight_decay": [1e-3, 1e-2],
         "clf__hidden_sizes": [(32, 16), (64, 32)],
     },
 }
-
-
-def parse_sas_formats_full(
-    formats_path: Path, input_path: Path
-) -> tuple[dict[str, dict[str, str]], dict[str, str]]:
-    """Parse SAS VALUE format blocks (preserving apostrophes in double-quoted labels) and FORMAT map."""
-    fmt_text = formats_path.read_text(encoding="utf-8", errors="replace")
-    inp_text = input_path.read_text(encoding="utf-8", errors="replace")
-
-    fmts: dict[str, dict[str, str]] = {}
-    for m in re.finditer(r"(?ims)^\s*value\s+(\$?[A-Za-z0-9_]+)\b(.*?);", fmt_text):
-        fname = m.group(1).upper()
-        body = m.group(2)
-        entries: dict[str, str] = {}
-        # SAS Formats programs use double-quoted keys and values ("6"="Don't know what this means")
-        for em in re.finditer(r'"([^"]*)"\s*=\s*"([^"]*)"', body):
-            k = em.group(1).strip()
-            v = em.group(2).strip()
-            entries[k] = v
-        fmts[fname] = entries
-
-    var_to_fmt: dict[str, str] = {}
-    for text in (fmt_text, inp_text):
-        for m in re.finditer(r"(?ims)^\s*format\b(.*?);", text):
-            block = m.group(1)
-            for vm in re.finditer(r"([A-Za-z0-9_]+)\s+(\$?[A-Za-z0-9_]+)\.", block):
-                var_to_fmt[vm.group(1).upper()] = vm.group(2).upper()
-
-    return fmts, var_to_fmt
-
-
-def load_aligned_expanded_dataset() -> tuple[pd.DataFrame, list[dict], list[dict]]:
-    """Load base CSV, assert exact row alignment with raw .dat files, harmonise & attach new features."""
-    print("=" * 96)
-    print("SECTION 1: DATA ALIGNMENT & HARMONISATION AUDIT (2023 vs 2025)")
-    print("=" * 96)
-
-    df_csv = load_and_prepare()
-    # Rebuild raw waves via reviewed eda.load_wave and prove 100% row-by-row identity
-    w23, _ = load_wave(2023)
-    w25, _ = load_wave(2025)
-    df_rebuilt = pd.concat([w23, w25], ignore_index=True)
-    assert len(df_csv) == len(df_rebuilt) == 30813
-    for col in w23.columns:
-        assert np.array_equal(
-            df_csv[col].to_numpy(), df_rebuilt[col].to_numpy(), equal_nan=True
-        ), f"Row-by-row alignment mismatch on base column '{col}'!"
-    print(
-        "\n[ASSERT PASSED] Exact row-by-row alignment verified across all 30813 rows "
-        "(20103 in 2023 + 10710 in 2025) and all 14 base columns."
-    )
-
-    pos23, lbl23 = parse_sas_input(ROOT / "2023XXH-SAS-Input-Program.sas")
-    pos25, lbl25 = parse_sas_input(ROOT / "2025XXH-SAS-Input-Program.sas")
-    fmts23, v2f23 = parse_sas_formats_full(
-        ROOT / "2023XXH-Formats-Program.sas", ROOT / "2023XXH-SAS-Input-Program.sas"
-    )
-    fmts25, v2f25 = parse_sas_formats_full(
-        ROOT / "2025XXH-Formats-Program.sas", ROOT / "2025XXH-SAS-Input-Program.sas"
-    )
-
-    lines23 = (ROOT / "XXH2023_YRBS_Data.dat").read_text(encoding="ascii").splitlines()
-    lines25 = (ROOT / "XXH2025_YRBS_Data.dat").read_text(encoding="ascii").splitlines()
-    assert len(lines23) == 20103 and len(lines25) == 10710
-
-    m23 = (df_csv["year"] == 2023).to_numpy()
-    m25 = (df_csv["year"] == 2025).to_numpy()
-
-    kept_specs: list[dict] = []
-    dropped_specs: list[dict] = []
-
-    print("\n--- Candidate New Features Harmonisation Check (10 pre-specified items) ---")
-    for name, disp_lbl, sas23, sas25, kind in CANDIDATE_NEW_FEATURES:
-        # Target-leakage guard on SAS IDs & labels
-        assert sas23.upper() not in FORBIDDEN_SAS_2023, f"Leakage SAS var 2023: {sas23}"
-        assert sas25.upper() not in FORBIDDEN_SAS_2025, f"Leakage SAS var 2025: {sas25}"
-        assert name not in FORBIDDEN_COL_NAMES, f"Leakage column name: {name}"
-
-        s23, w23_len = pos23[sas23.upper()]
-        s25, w25_len = pos25[sas25.upper()]
-        l23 = lbl23.get(sas23.upper(), "")
-        l25 = lbl25.get(sas25.upper(), "")
-        for bad_kw in FORBIDDEN_LABEL_SUBSTRINGS:
-            assert bad_kw not in l23.lower(), f"Leakage keyword '{bad_kw}' in 2023 label '{l23}'"
-            assert bad_kw not in l25.lower(), f"Leakage keyword '{bad_kw}' in 2025 label '{l25}'"
-
-        f23_name = v2f23[sas23.upper()]
-        f25_name = v2f25[sas25.upper()]
-        f23_dict = fmts23[f23_name]
-        f25_dict = fmts25[f25_name]
-
-        raw23 = [ln[s23 - 1 : s23 - 1 + w23_len].strip() for ln in lines23]
-        raw25 = [ln[s25 - 1 : s25 - 1 + w25_len].strip() for ln in lines25]
-        obs23 = sorted(set(raw23) - {""})
-        obs25 = sorted(set(raw25) - {""})
-        miss23_all = float(np.mean([v == "" for v in raw23]) * 100.0)
-        miss25_all = float(np.mean([v == "" for v in raw25]) * 100.0)
-
-        fmt_match = f23_dict == f25_dict
-        obs_match = obs23 == obs25
-        valid_keys = set(f23_dict.keys()) - {""}
-        obs_in_fmt = set(obs23).issubset(valid_keys) and set(obs25).issubset(
-            set(f25_dict.keys()) - {""}
-        )
-
-        rec = {
-            "name": name,
-            "label": disp_lbl,
-            "sas23": sas23,
-            "sas25": sas25,
-            "pos23": (s23, w23_len),
-            "pos25": (s25, w25_len),
-            "lbl23": l23,
-            "lbl25": l25,
-            "fmt23_name": f23_name,
-            "fmt25_name": f25_name,
-            "fmt23": f23_dict,
-            "fmt25": f25_dict,
-            "obs23": obs23,
-            "obs25": obs25,
-            "kind": kind,
-            "miss23_all": miss23_all,
-            "miss25_all": miss25_all,
-        }
-
-        if fmt_match and obs_match and obs_in_fmt:
-            rec["status"] = "KEEP"
-            kept_specs.append(rec)
-            # Attach to df_csv with explicit "missing" category for blank values
-            col_vals = np.empty(len(df_csv), dtype=object)
-            col_vals[m23] = [v if v != "" else "missing" for v in raw23]
-            col_vals[m25] = [v if v != "" else "missing" for v in raw25]
-            df_csv[name] = col_vals
-            print(
-                f"  [KEEP] {name:<17s} | 2023={sas23:<7s} @{s23:<3d} / 2025={sas25:<7s} @{s25:<3d} | "
-                f"codes={obs23} | miss(all): 2023={miss23_all:5.2f}%, 2025={miss25_all:5.2f}%"
-            )
-            print(f"         Labels: 2023='{l23}' | 2025='{l25}' | Format identical ({f23_name} == {f25_name})")
-        else:
-            reason_parts = []
-            if not fmt_match:
-                reason_parts.append(
-                    f"format differs (2023 {f23_name} has {len(f23_dict)-1} codes {obs23}; "
-                    f"2025 {f25_name} has {len(f25_dict)-1} codes {obs25})"
-                )
-            if not obs_match:
-                reason_parts.append(f"observed code sets differ ({obs23} vs {obs25})")
-            rec["status"] = "DROP"
-            rec["reason"] = "; ".join(reason_parts)
-            dropped_specs.append(rec)
-            print(
-                f"  [DROP] {name:<17s} | 2023={sas23:<7s} @{s23:<3d} / 2025={sas25:<7s} @{s25:<3d} | "
-                f"miss(all): 2023={miss23_all:5.2f}%, 2025={miss25_all:5.2f}%"
-            )
-            print(f"         Reason: {rec['reason']}")
-            print(f"         2023 {f23_name}: {f23_dict}")
-            print(f"         2025 {f25_name}: {f25_dict}")
-
-    # Strict asserts on harmonisation outcome
-    assert [d["name"] for d in dropped_specs] == ["raceeth"], (
-        f"Unexpected dropped features: {[d['name'] for d in dropped_specs]}"
-    )
-    assert len(kept_specs) == 9, f"Expected 9 kept new features, got {len(kept_specs)}"
-    for spec in kept_specs:
-        assert spec["fmt23"] == spec["fmt25"]
-        assert spec["obs23"] == spec["obs25"]
-
-    print(
-        f"\n[ASSERT PASSED] Kept {len(kept_specs)}/10 new features "
-        f"(total active features = {len(BASE_FEATURES) + len(kept_specs)}); dropped: {[d['name'] for d in dropped_specs]}."
-    )
-    return df_csv, kept_specs, dropped_specs
 
 
 def prepare_expanded_outcome_data(
@@ -453,7 +257,7 @@ class Base6Selector(BaseEstimator, TransformerMixin):
 def build_model_and_grid(
     model_key: str, kept_names: list[str], nominal_names: list[str]
 ) -> tuple[Pipeline, list[dict]]:
-    """Build unfitted Pipeline and ordered hyperparameter grid for B6, B16, L16, G16, N16."""
+    """Build unfitted Pipeline and ordered hyperparameter grid for B6, B15, L15, G15, N15."""
     if model_key == "B6":
         pipe = Pipeline(
             [
@@ -473,7 +277,7 @@ def build_model_and_grid(
         )
         return pipe, [{}]
 
-    if model_key == "B16":
+    if model_key == "B15":
         pipe = Pipeline(
             [
                 ("derive", ExpandedLinearDeriver(tuple(kept_names))),
@@ -491,7 +295,7 @@ def build_model_and_grid(
         )
         return pipe, [{}]
 
-    if model_key == "L16":
+    if model_key == "L15":
         pipe = Pipeline(
             [
                 ("derive", ExpandedLinearDeriver(tuple(kept_names))),
@@ -509,10 +313,10 @@ def build_model_and_grid(
                 ),
             ]
         )
-        grid = [{"clf__C": c} for c in PARAM_GRIDS["L16"]["clf__C"]]
+        grid = [{"clf__C": c} for c in PARAM_GRIDS["L15"]["clf__C"]]
         return pipe, grid
 
-    if model_key == "G16":
+    if model_key == "G15":
         pipe = Pipeline(
             [
                 ("pre", ExpandedTreePreprocessor(tuple(kept_names), tuple(nominal_names))),
@@ -530,7 +334,7 @@ def build_model_and_grid(
                 ),
             ]
         )
-        pg = PARAM_GRIDS["G16"]
+        pg = PARAM_GRIDS["G15"]
         grid = [
             {
                 "clf__num_leaves": nl,
@@ -545,7 +349,7 @@ def build_model_and_grid(
         ]
         return pipe, grid
 
-    if model_key == "N16":
+    if model_key == "N15":
         pipe = Pipeline(
             [
                 ("derive", ExpandedLinearDeriver(tuple(kept_names))),
@@ -564,7 +368,7 @@ def build_model_and_grid(
                 ),
             ]
         )
-        pg = PARAM_GRIDS["N16"]
+        pg = PARAM_GRIDS["N15"]
         grid = [
             {
                 "clf__epochs": ep,
@@ -768,17 +572,17 @@ def make_figure_13_feature_expansion(
 
     short_labels = {
         "B6": "B6. LR\n(6 base)",
-        "B16": "B16. LR\n(6+9)",
-        "L16": "L16. LR L2\n(6+9)",
-        "G16": "G16. LGBM\n(6+9)",
-        "N16": "N16. MLP\n(6+9)",
+        "B15": "B15. LR\n(6+9)",
+        "L15": "L15. LR L2\n(6+9)",
+        "G15": "G15. LGBM\n(6+9)",
+        "N15": "N15. MLP\n(6+9)",
     }
     colors = {
         "B6": "#1f77b4",
-        "B16": "#ff7f0e",
-        "L16": "#17becf",
-        "G16": "#2ca02c",
-        "N16": "#9467bd",
+        "B15": "#ff7f0e",
+        "L15": "#17becf",
+        "G15": "#2ca02c",
+        "N15": "#9467bd",
     }
 
     rng = np.random.default_rng(SEED)
@@ -878,34 +682,34 @@ def make_figure_13_feature_expansion(
             )
         ax.set_title(f"{out_lbl}\n2023 complete cases (n={n23}, {n_total_folds} outer folds)")
 
-    # Bottom row: 2025 permutation importance (B16 vs G16) for all 15 features
+    # Bottom row: 2025 permutation importance (B15 vs G15) for all 15 features
     for col_idx, (outcome, out_lbl, _, n25) in enumerate(OUTCOMES):
         ax = fig.add_subplot(gs[1, col_idx])
-        merged = perm_results[outcome]["merged"].sort_values("mean_drop_b16", ascending=True)
+        merged = perm_results[outcome]["merged"].sort_values("mean_drop_b15", ascending=True)
         y_idx = np.arange(len(merged))
         h = 0.37
 
         ax.barh(
             y_idx + h / 2,
-            merged["mean_drop_b16"].to_numpy(),
+            merged["mean_drop_b15"].to_numpy(),
             height=h,
-            xerr=merged["sd_drop_b16"].to_numpy(),
+            xerr=merged["sd_drop_b15"].to_numpy(),
             color="#ff7f0e",
             alpha=0.88,
             capsize=2.0,
             error_kw={"elinewidth": 0.9, "ecolor": "#444444"},
-            label="B16: LR (6+9)",
+            label="B15: LR (6+9)",
         )
         ax.barh(
             y_idx - h / 2,
-            merged["mean_drop_g16"].to_numpy(),
+            merged["mean_drop_g15"].to_numpy(),
             height=h,
-            xerr=merged["sd_drop_g16"].to_numpy(),
+            xerr=merged["sd_drop_g15"].to_numpy(),
             color="#2ca02c",
             alpha=0.88,
             capsize=2.0,
             error_kw={"elinewidth": 0.9, "ecolor": "#444444"},
-            label="G16: LightGBM (6+9)",
+            label="G15: LightGBM (6+9)",
         )
 
         tick_labels = [
@@ -921,7 +725,7 @@ def make_figure_13_feature_expansion(
         )
         rho = perm_results[outcome]["spearman_rho"]
         ax.set_title(
-            f"{outcome}: 2025 Feature Reliance (B16 vs G16, n={n25}, Spearman ρ={rho:.3f})"
+            f"{outcome}: 2025 Feature Reliance (B15 vs G15, n={n25}, Spearman ρ={rho:.3f})"
         )
         ax.legend(loc="lower right", frameon=True, fontsize=8.3, framealpha=0.94)
 
@@ -1151,22 +955,22 @@ def main() -> None:
                 f"{('YES' if beats else 'NO'):>16s} | {float(np.mean(d_pr)):+8.4f} | {float(np.mean(d_brier)):+9.5f}"
             )
 
-        # Paired differences vs B16 (effect of model flexibility on the 15-feature set)
-        print(f"\n--- PART A (PAIRED DIFFS vs B16 [6+9 LR], {n_total_folds} folds: flexibility on richer features) ---")
-        b16_fold = fold_df[fold_df["model"] == "B16"].sort_values("fold_id").reset_index(drop=True)
+        # Paired differences vs B15 (effect of model flexibility on the 15-feature set)
+        print(f"\n--- PART A (PAIRED DIFFS vs B15 [6+9 LR], {n_total_folds} folds: flexibility on richer features) ---")
+        b15_fold = fold_df[fold_df["model"] == "B15"].sort_values("fold_id").reset_index(drop=True)
         print(
             f"  {'Model':<22s} | {'dAUC_w mean±SD':>16s} | {'Fold range [p2.5, p97.5]':>24s} | "
             f"{'Wins/15':>7s} | {'Rule(>0.01&>=12)':>16s} | {'dPR_w':>8s} | {'dBrier_w':>9s}"
         )
         print("  " + "-" * 118)
         for mkey, mlbl, _ in MODEL_SPECS:
-            if mkey in ("B6", "B16"):
+            if mkey in ("B6", "B15"):
                 continue
             sub_m = fold_df[fold_df["model"] == mkey].sort_values("fold_id").reset_index(drop=True)
-            assert (sub_m["fold_id"].to_numpy() == b16_fold["fold_id"].to_numpy()).all()
-            d_auc = sub_m["roc_w"].to_numpy() - b16_fold["roc_w"].to_numpy()
-            d_pr = sub_m["pr_w"].to_numpy() - b16_fold["pr_w"].to_numpy()
-            d_brier = sub_m["brier_w"].to_numpy() - b16_fold["brier_w"].to_numpy()
+            assert (sub_m["fold_id"].to_numpy() == b15_fold["fold_id"].to_numpy()).all()
+            d_auc = sub_m["roc_w"].to_numpy() - b15_fold["roc_w"].to_numpy()
+            d_pr = sub_m["pr_w"].to_numpy() - b15_fold["pr_w"].to_numpy()
+            d_brier = sub_m["brier_w"].to_numpy() - b15_fold["brier_w"].to_numpy()
             m_da, s_da = float(np.mean(d_auc)), float(np.std(d_auc, ddof=1))
             p25, p975 = np.percentile(d_auc, [2.5, 97.5])
             wins = int(np.sum(d_auc > 0.0))
@@ -1195,7 +999,7 @@ def main() -> None:
         # Hyperparameters & grid-edge audit
         print(f"\n--- PART A (CHOSEN HYPERPARAMETERS & GRID-EDGE AUDIT, {n_total_folds} folds) ---")
         for mkey, mlbl, _ in MODEL_SPECS:
-            if mkey in ("B6", "B16"):
+            if mkey in ("B6", "B15"):
                 continue
             counts = Counter(chosen_param_strs[mkey]).most_common()
             mode_str, mode_cnt = counts[0]
@@ -1212,7 +1016,7 @@ def main() -> None:
         fitted_2023: dict[str, Pipeline] = {}
         temp_rows: list[dict] = []
         b6_25_auc = np.nan
-        b16_25_auc = np.nan
+        b15_25_auc = np.nan
 
         for mkey, mlbl, _ in MODEL_SPECS:
             with warnings.catch_warnings():
@@ -1238,8 +1042,8 @@ def main() -> None:
                 assert abs(m25["oe_w"] - REF_2025_OE_W[outcome]) < 5e-5, (
                     f"B6 2025 O/E mismatch: {m25['oe_w']:.6f} vs {REF_2025_OE_W[outcome]}"
                 )
-            if mkey == "B16":
-                b16_25_auc = m25["roc_w"]
+            if mkey == "B15":
+                b15_25_auc = m25["roc_w"]
             temp_rows.append(
                 {
                     "model": mkey,
@@ -1254,19 +1058,19 @@ def main() -> None:
         temporal_results[outcome] = {"temp_df": temp_df, "models": fitted_2023}
 
         print(
-            f"  {'Model':<22s} | {'AUC_w':>7s} {'dB6':>8s} {'dB16':>8s} {'AUC_u':>7s} | "
+            f"  {'Model':<22s} | {'AUC_w':>7s} {'dB6':>8s} {'dB15':>8s} {'AUC_u':>7s} | "
             f"{'PR_w':>7s} {'Brier_w':>7s} {'LogL_w':>7s} | {'O/E_w':>7s} {'Slope':>7s} | Chosen params (2023)"
         )
         print("  " + "-" * 145)
         for _, r in temp_df.iterrows():
             db6 = "   ref  " if r["model"] == "B6" else f"{r['roc_w'] - b6_25_auc:+8.4f}"
-            db16 = (
+            db15 = (
                 "    -   "
                 if r["model"] == "B6"
-                else ("   ref  " if r["model"] == "B16" else f"{r['roc_w'] - b16_25_auc:+8.4f}")
+                else ("   ref  " if r["model"] == "B15" else f"{r['roc_w'] - b15_25_auc:+8.4f}")
             )
             print(
-                f"  {r['label']:<22s} | {r['roc_w']:7.4f} {db6} {db16} {r['roc_u']:7.4f} | "
+                f"  {r['label']:<22s} | {r['roc_w']:7.4f} {db6} {db15} {r['roc_u']:7.4f} | "
                 f"{r['pr_w']:7.4f} {r['brier_w']:7.4f} {r['logloss_w']:7.4f} | "
                 f"{r['oe_w']:7.4f} {r['cal_slope']:7.4f} | {r['params_2023']}"
             )
@@ -1276,37 +1080,37 @@ def main() -> None:
         )
 
         # ---------------------------------------------------------------------
-        # PART C: 2025 Permutation Importance for B16 and G16 (30 repeats)
+        # PART C: 2025 Permutation Importance for B15 and G15 (30 repeats)
         # ---------------------------------------------------------------------
         print(
-            f"\n--- PART C: 2025 PERMUTATION IMPORTANCE (B16 vs G16, {PERM_REPEATS} repeats, drop in weighted ROC-AUC) ---"
+            f"\n--- PART C: 2025 PERMUTATION IMPORTANCE (B15 vs G15, {PERM_REPEATS} repeats, drop in weighted ROC-AUC) ---"
         )
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="X does not have valid feature names")
-            imp_b16 = permutation_importance_expanded(
-                fitted_2023["B16"], X25, y25, w25, all_features, all_feat_labels, PERM_REPEATS, SEED
+            imp_b15 = permutation_importance_expanded(
+                fitted_2023["B15"], X25, y25, w25, all_features, all_feat_labels, PERM_REPEATS, SEED
             )
-            imp_g16 = permutation_importance_expanded(
-                fitted_2023["G16"], X25, y25, w25, all_features, all_feat_labels, PERM_REPEATS, SEED
+            imp_g15 = permutation_importance_expanded(
+                fitted_2023["G15"], X25, y25, w25, all_features, all_feat_labels, PERM_REPEATS, SEED
             )
 
-        merged_imp = imp_b16.merge(
-            imp_g16[["feature", "mean_drop", "sd_drop", "rank"]],
+        merged_imp = imp_b15.merge(
+            imp_g15[["feature", "mean_drop", "sd_drop", "rank"]],
             on="feature",
-            suffixes=("_b16", "_g16"),
-        ).sort_values("rank_b16")
-        rho, _ = stats.spearmanr(merged_imp["rank_b16"], merged_imp["rank_g16"])
+            suffixes=("_b15", "_g15"),
+        ).sort_values("rank_b15")
+        rho, _ = stats.spearmanr(merged_imp["rank_b15"], merged_imp["rank_g15"])
 
         print(
-            f"  {'Feature':<22s} {'Grp':<4s} | {'B16 dAUC (mean±SD)':>19s} {'Rk':>3s} | "
-            f"{'G16 dAUC (mean±SD)':>19s} {'Rk':>3s}"
+            f"  {'Feature':<22s} {'Grp':<4s} | {'B15 dAUC (mean±SD)':>19s} {'Rk':>3s} | "
+            f"{'G15 dAUC (mean±SD)':>19s} {'Rk':>3s}"
         )
         print("  " + "-" * 80)
         for _, r in merged_imp.iterrows():
             grp_tag = "new" if r["is_new"] else "base"
             print(
-                f"  {r['label']:<22s} {grp_tag:<4s} | {r['mean_drop_b16']:+8.4f}±{r['sd_drop_b16']:.4f}     {int(r['rank_b16']):2d} | "
-                f"{r['mean_drop_g16']:+8.4f}±{r['sd_drop_g16']:.4f}     {int(r['rank_g16']):2d}"
+                f"  {r['label']:<22s} {grp_tag:<4s} | {r['mean_drop_b15']:+8.4f}±{r['sd_drop_b15']:.4f}     {int(r['rank_b15']):2d} | "
+                f"{r['mean_drop_g15']:+8.4f}±{r['sd_drop_g15']:.4f}     {int(r['rank_g15']):2d}"
             )
         print(f"  Rank agreement (n=15 features): Spearman rho = {rho:.4f}")
 

@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this analysis, please cite it as below."
+title: "Social media use and adolescent mental health: survey-weighted analysis of CDC YRBS 2023 and 2025"
+authors:
+  - alias: ra4ok419
+repository-code: "https://github.com/ra4ok419/social-media-affect-on-mental-health"
+license: MIT
+date-released: 2026-12-11

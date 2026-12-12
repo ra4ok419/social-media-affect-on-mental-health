@@ -1,4 +1,34 @@
 
+--- SAS Layout Verification: 2023 (2023XXH-SAS-Input-Program.sas) ---
+  age                  <- Q1      @17  w=1  | SAS label: How old are you
+  sex                  <- Q2      @18  w=1  | SAS label: What is your sex
+  grade                <- Q3      @19  w=1  | SAS label: In what grade are you
+  cyberbullied         <- Q25     @56  w=1  | SAS label: Electronic bullying
+  sad_hopeless         <- Q26     @57  w=1  | SAS label: Sad or hopeless
+  considered_suicide   <- Q27     @58  w=1  | SAS label: Considered suicide
+  active_days          <- Q76     @107 w=1  | SAS label: Physical activity >= 5 days
+  social_media         <- Q80     @111 w=1  | SAS label: Social media
+  poor_mental_health   <- Q84     @115 w=1  | SAS label: Current mental health
+  sleep                <- Q85     @116 w=1  | SAS label: Hours of sleep on school night
+  WEIGHT               <- WEIGHT  @388 w=10 | SAS label: Overall Analysis Weight
+  STRATUM              <- STRATUM @398 w=3  | SAS label: Sampling Strata
+  PSU                  <- PSU     @401 w=6  | SAS label: Primary Sampling Unit
+
+--- SAS Layout Verification: 2025 (2025XXH-SAS-Input-Program.sas) ---
+  age                  <- Q1      @17  w=1  | SAS label: How old are you
+  sex                  <- Q2      @18  w=1  | SAS label: What is your sex
+  grade                <- Q3      @19  w=1  | SAS label: In what grade are you
+  cyberbullied         <- Q24     @55  w=1  | SAS label: Electronic bullying
+  sad_hopeless         <- Q26     @57  w=1  | SAS label: Sad or hopeless
+  considered_suicide   <- Q27     @58  w=1  | SAS label: Considered suicide
+  active_days          <- Q73     @104 w=1  | SAS label: Physical activity >= 5 days
+  social_media         <- Q77     @108 w=1  | SAS label: Social media
+  poor_mental_health   <- Q81     @112 w=1  | SAS label: Current mental health
+  sleep                <- Q83     @114 w=1  | SAS label: Sleep
+  WEIGHT               <- WEIGHT  @389 w=10 | SAS label: Overall Analysis Weight
+  STRATUM              <- STRATUM @399 w=3  | SAS label: Sampling Strata
+  PSU                  <- PSU     @402 w=6  | SAS label: Primary Sampling Unit
+
 ====================================================================================================
 TASK 4: FULL MODEL WITH 8 SEPARATE SOCIAL-MEDIA LEVELS (ref = 1)
 ====================================================================================================
@@ -83,7 +113,7 @@ TASK 5: LEAVE-ONE-CLUSTER-OUT (refit full model dropping each (year,STRATUM,PSU)
   OR8 highest: 2025_214_87138 (OR=1.46, n=100, w=1.5%); 2025_213_128624 (OR=1.45, n=345, w=6.8%); 2025_204_500983 (OR=1.40, n=161, w=3.2%)
   CDC lowest: 2025_104_643460 (OR=1.16, n=345, w=4.2%); 2025_202_373757 (OR=1.18, n=180, w=3.2%); 2025_113_486865 (OR=1.18, n=227, w=4.1%)
   CDC highest: 2025_111_357956 (OR=1.24, n=222, w=4.5%); 2025_203_128898 (OR=1.24, n=205, w=5.0%); 2025_203_173287 (OR=1.24, n=211, w=3.9%)
-[LOCO time 53s]
+[LOCO time 52s]
 
 ====================================================================================================
 TASK 6: SELECTION FLOW (n, sum of weights, clusters, weighted outcome share %)
@@ -149,31 +179,58 @@ TASK 7b: IPW FOR COMPLETE-CASE SELECTION (within clusters where SM AND the outco
 P(complete) ~ sex (+missing cat), grade (+missing cat), stratum; weighted logit (freq weights = WEIGHT); final weight = WEIGHT / p_hat, the product WEIGHT / p_hat is trimmed at its 99th percentile.
 'complete' = outcome, social media and all covariates non-missing. Weights are treated as FIXED: uncertainty of p_hat and of the trimming is not propagated, and the response model ignores clustering, so CIs/p are approximate.
 Population: clusters where SM was asked AND the given outcome was asked (clusters missing either item by design are dropped per outcome); not comparable with the 89-/55-cluster population.
+Spec A = sex, grade, stratum FE (as before). Spec B = spec A + race/ethnicity (+missing cat) with cluster FE instead of stratum FE
+(falls back to stratum FE if some cluster has completeness 0% or 100% among rows with sex and grade observed -> separation).
 
 --- 2023 sad_hopeless: asked rows 16243, complete 13351 (82.2%); p_hat range 0.000-0.972; IPW weight cap (99th pct) 5.416; max/min weight ratio 1827.6; Kish n_eff 5621 of 13351
-                       OR 8 vs 1 [CI]        p   block F  block p   CDC-free terms: OR 7 / OR 6
+  cause of extreme p_hat: 201 rows missing sex or grade (0 complete -> separation), their max p_hat 1.29e-11; rows with sex & grade: p_hat 0.431-0.972; complete rows: p_hat 0.431-0.972
+  weight ratios among complete rows: raw WEIGHT max/min 8670.7; 1/p_hat max/min 2.26; WEIGHT/p_hat untrimmed 8291.1; trimmed 1827.6; whole-wave raw WEIGHT max/min 9801.6
+  median raw WEIGHT by race (whole wave): AI/AN 0.008, Other/multiple 0.194, White 0.417, Asian 0.421, missing 0.490, Hispanic 0.767, Black 0.857
+  race of lowest-1% raw weights (whole wave): AI/AN 70%, Other/multiple 25%, missing 5%; race of min-weight row: Other/multiple
+  spec B: FE = C(stratum_id); p_hat complete rows 0.061-0.979; cap 5.393; max/min weight ratio 1884.0; Kish n_eff 5636
+                       OR 8 vs 1 [CI]        p   block F  block p   OR 7 / OR 6
   complete-case     1.65 [1.11, 2.44]   0.0132      4.47   0.0032   1.46 / 1.52
-  IPW               1.59 [1.10, 2.31]   0.0156      4.20   0.0046   1.41 / 1.46
+  IPW spec A        1.59 [1.10, 2.31]   0.0156      4.20   0.0046   1.41 / 1.46
+  IPW spec B        1.61 [1.10, 2.36]   0.0142      4.29   0.0041   1.41 / 1.49
 
 --- 2023 pmh_high: asked rows 13650, complete 10958 (80.3%); p_hat range 0.000-0.975; IPW weight cap (99th pct) 6.189; max/min weight ratio 2058.4; Kish n_eff 5223 of 10958
-                       OR 8 vs 1 [CI]        p   block F  block p   CDC-free terms: OR 7 / OR 6
+  cause of extreme p_hat: 156 rows missing sex or grade (0 complete -> separation), their max p_hat 1.49e-11; rows with sex & grade: p_hat 0.262-0.975; complete rows: p_hat 0.267-0.975
+  weight ratios among complete rows: raw WEIGHT max/min 8670.7; 1/p_hat max/min 3.65; WEIGHT/p_hat untrimmed 8070.5; trimmed 2058.4; whole-wave raw WEIGHT max/min 9801.6
+  median raw WEIGHT by race (whole wave): AI/AN 0.008, Other/multiple 0.194, White 0.417, Asian 0.421, missing 0.490, Hispanic 0.767, Black 0.857
+  race of lowest-1% raw weights (whole wave): AI/AN 70%, Other/multiple 25%, missing 5%; race of min-weight row: Other/multiple
+  spec B: FE = C(stratum_id); p_hat complete rows 0.049-0.981; cap 6.282; max/min weight ratio 2226.8; Kish n_eff 5229
+                       OR 8 vs 1 [CI]        p   block F  block p   OR 7 / OR 6
   complete-case     2.46 [1.33, 4.55]   0.0049      3.20   0.0190   2.99 / 2.34
-  IPW               2.42 [1.34, 4.35]   0.0039      3.32   0.0162   2.90 / 2.23
+  IPW spec A        2.42 [1.34, 4.35]   0.0039      3.32   0.0162   2.90 / 2.23
+  IPW spec B        2.50 [1.38, 4.51]   0.0030      3.25   0.0178   2.93 / 2.28
 
 --- 2025 sad_hopeless: asked rows 10256, complete 8071 (78.7%); p_hat range 0.000-0.981; IPW weight cap (99th pct) 4.211; max/min weight ratio 160.0; Kish n_eff 4501 of 8071
-                       OR 8 vs 1 [CI]        p   block F  block p   CDC-free terms: OR 7 / OR 6
+  cause of extreme p_hat: 53 rows missing sex or grade (0 complete -> separation), their max p_hat 9.43e-11; rows with sex & grade: p_hat 0.062-0.981; complete rows: p_hat 0.062-0.981
+  weight ratios among complete rows: raw WEIGHT max/min 160.3; 1/p_hat max/min 15.80; WEIGHT/p_hat untrimmed 1318.5; trimmed 160.0; whole-wave raw WEIGHT max/min 160.3
+  median raw WEIGHT by race (whole wave): Black 0.372, AI/AN 0.470, Other/multiple 0.561, Hispanic 0.608, Asian 0.765, missing 0.847, White 1.190
+  race of lowest-1% raw weights (whole wave): Hispanic 51%, Black 27%, White 7%, AI/AN 6%, Other/multiple 5%, missing 4%; race of min-weight row: Black
+  spec B: FE = C(stratum_id); p_hat complete rows 0.035-0.985; cap 4.157; max/min weight ratio 153.1; Kish n_eff 4542
+                       OR 8 vs 1 [CI]        p   block F  block p   OR 7 / OR 6
   complete-case     1.64 [1.10, 2.44]   0.0156      4.02   0.0087   1.32 / 1.31
-  IPW               1.67 [1.14, 2.43]   0.0099      4.78   0.0035   1.32 / 1.32
+  IPW spec A        1.67 [1.14, 2.43]   0.0099      4.78   0.0035   1.32 / 1.32
+  IPW spec B        1.64 [1.13, 2.39]   0.0112      4.72   0.0037   1.31 / 1.31
 
 --- 2025 pmh_high: asked rows 9302, complete 7235 (77.8%); p_hat range 0.000-0.983; IPW weight cap (99th pct) 4.275; max/min weight ratio 162.3; Kish n_eff 4382 of 7235
-                       OR 8 vs 1 [CI]        p   block F  block p   CDC-free terms: OR 7 / OR 6
+  cause of extreme p_hat: 53 rows missing sex or grade (0 complete -> separation), their max p_hat 9.80e-11; rows with sex & grade: p_hat 0.058-0.983; complete rows: p_hat 0.058-0.983
+  weight ratios among complete rows: raw WEIGHT max/min 160.3; 1/p_hat max/min 17.05; WEIGHT/p_hat untrimmed 1370.2; trimmed 162.3; whole-wave raw WEIGHT max/min 160.3
+  median raw WEIGHT by race (whole wave): Black 0.372, AI/AN 0.470, Other/multiple 0.561, Hispanic 0.608, Asian 0.765, missing 0.847, White 1.190
+  race of lowest-1% raw weights (whole wave): Hispanic 51%, Black 27%, White 7%, AI/AN 6%, Other/multiple 5%, missing 4%; race of min-weight row: Black
+  spec B: FE = C(stratum_id); p_hat complete rows 0.032-0.987; cap 4.239; max/min weight ratio 155.8; Kish n_eff 4417
+                       OR 8 vs 1 [CI]        p   block F  block p   OR 7 / OR 6
   complete-case     1.34 [0.94, 1.91]   0.1011      2.77   0.0429   1.44 / 1.19
-  IPW               1.36 [0.97, 1.92]   0.0772      3.14   0.0268   1.47 / 1.20
+  IPW spec A        1.36 [0.97, 1.92]   0.0772      3.14   0.0268   1.47 / 1.20
+  IPW spec B        1.35 [0.96, 1.90]   0.0813      3.15   0.0265   1.46 / 1.19
 
 ====================================================================================================
 TASK 7c: DELTA / TIPPING ANALYSIS (2023, MICEData PMM, m = 20 as in robustness.py)
 ====================================================================================================
 Asked-cluster rows 16243; rows with imputed social_media (item nonresponse): 1040; of those with sad_hopeless observed 1003, pmh observed 396
+[MICE time for one seed (m=20): 91s]
 
   (i) UNIFORM shift (k1 = k0 = k; non-differential, cannot reverse the sign by construction)
    k1(y=1)  k0(y=0) |        sad: OR8 [CI]   p(OR8)  block p |        pmh: OR8 [CI]   p(OR8)  block p
@@ -207,5 +264,53 @@ Asked-cluster rows 16243; rows with imputed social_media (item nonresponse): 104
   Tipping: smallest |shift| at which the conclusion is lost = see 'fails' lines; 'none in this grid' means no tipping within the grid.
   check k=0 sad_hopeless: OR8 here (m=20) 1.720 vs plain MICE m=20 1.720
   check k=0 pmh_high: OR8 here (m=20) 2.550 vs plain MICE m=20 2.550
+
+====================================================================================================
+TASK 7c (iii): SEED ROBUSTNESS OF KEY MNAR SHIFTS (5 MICE seeds x m = 20; Rubin pooling within seed)
+====================================================================================================
+CDC contrast = binary indicator SM 6-8 vs 1-5 (review_main.cdc_hi) in place of the 5 SM groups, same covariates.
+[multi-seed time 697s]
+
+  sad_hopeless
+   k1  k0 |    block p med [min-max] frac<.05 |  OR8 med [min-max]     p(OR8) med [min-max] | CDC OR med [min-max]     p(CDC) med [min-max]
+   +0  +0 |   0.0003 [0.0002-0.0004]      1.0 |   1.72 [1.71-1.75]   0.0047 [0.0041-0.0047] |     1.49 [1.47-1.49]   0.0000 [0.0000-0.0001]
+   -1  +0 |   0.0680 [0.0569-0.0738]      0.0 |   1.58 [1.57-1.61]   0.0159 [0.0137-0.0181] |     1.28 [1.27-1.29]   0.0096 [0.0086-0.0141]
+   -2  +0 |   0.0472 [0.0390-0.0645]      0.6 |   1.55 [1.54-1.59]   0.0198 [0.0161-0.0217] |     1.25 [1.24-1.25]   0.0246 [0.0241-0.0336]
+   -7  +0 |   0.0009 [0.0008-0.0011]      1.0 |   0.82 [0.82-0.83]   0.3322 [0.3278-0.3581] |     1.12 [1.11-1.12]   0.3185 [0.3120-0.3389]
+   +0  +1 |   0.0000 [0.0000-0.0000]      1.0 |   1.58 [1.57-1.60]   0.0179 [0.0162-0.0196] |     1.45 [1.44-1.46]   0.0001 [0.0001-0.0001]
+   +0  +2 |   0.0003 [0.0003-0.0004]      1.0 |   1.46 [1.45-1.48]   0.0510 [0.0468-0.0574] |     1.43 [1.42-1.43]   0.0002 [0.0002-0.0003]
+  per seed (42, 1, 2, 3, 4):
+   +0  +0  block p: 0.0002 0.0004 0.0002 0.0003 0.0003 | OR8 [CI]: 1.72 [1.19, 2.49]; 1.71 [1.19, 2.47]; 1.75 [1.20, 2.55]; 1.72 [1.19, 2.49]; 1.73 [1.19, 2.50] | CDC [CI]: 1.49 [1.25, 1.77]; 1.47 [1.23, 1.75]; 1.49 [1.25, 1.78]; 1.49 [1.24, 1.78]; 1.48 [1.24, 1.77]
+   -1  +0  block p: 0.0680 0.0738 0.0569 0.0608 0.0708 | OR8 [CI]: 1.58 [1.09, 2.29]; 1.57 [1.08, 2.26]; 1.61 [1.11, 2.35]; 1.58 [1.09, 2.29]; 1.58 [1.09, 2.29] | CDC [CI]: 1.28 [1.07, 1.54]; 1.27 [1.05, 1.54]; 1.29 [1.07, 1.55]; 1.28 [1.06, 1.55]; 1.29 [1.06, 1.55]
+   -2  +0  block p: 0.0516 0.0645 0.0390 0.0472 0.0468 | OR8 [CI]: 1.56 [1.08, 2.25]; 1.54 [1.07, 2.23]; 1.59 [1.09, 2.30]; 1.55 [1.08, 2.25]; 1.55 [1.07, 2.24] | CDC [CI]: 1.25 [1.03, 1.51]; 1.24 [1.02, 1.51]; 1.25 [1.03, 1.52]; 1.25 [1.03, 1.51]; 1.25 [1.03, 1.52]
+   -7  +0  block p: 0.0010 0.0011 0.0009 0.0008 0.0008 | OR8 [CI]: 0.82 [0.54, 1.23]; 0.82 [0.55, 1.24]; 0.83 [0.55, 1.24]; 0.82 [0.55, 1.23]; 0.82 [0.55, 1.23] | CDC [CI]: 1.12 [0.90, 1.39]; 1.11 [0.89, 1.39]; 1.12 [0.89, 1.40]; 1.12 [0.90, 1.39]; 1.12 [0.89, 1.40]
+   +0  +1  block p: 0.0000 0.0000 0.0000 0.0000 0.0000 | OR8 [CI]: 1.58 [1.08, 2.30]; 1.57 [1.08, 2.28]; 1.60 [1.09, 2.33]; 1.58 [1.09, 2.29]; 1.57 [1.08, 2.29] | CDC [CI]: 1.45 [1.22, 1.74]; 1.44 [1.21, 1.72]; 1.46 [1.22, 1.75]; 1.45 [1.21, 1.74]; 1.45 [1.21, 1.74]
+   +0  +2  block p: 0.0003 0.0003 0.0003 0.0003 0.0004 | OR8 [CI]: 1.47 [1.00, 2.15]; 1.45 [0.99, 2.13]; 1.48 [1.01, 2.17]; 1.46 [1.00, 2.14]; 1.46 [1.00, 2.15] | CDC [CI]: 1.43 [1.20, 1.71]; 1.42 [1.18, 1.69]; 1.43 [1.20, 1.72]; 1.43 [1.19, 1.71]; 1.43 [1.19, 1.71]
+
+  pmh_high
+   k1  k0 |    block p med [min-max] frac<.05 |  OR8 med [min-max]     p(OR8) med [min-max] | CDC OR med [min-max]     p(CDC) med [min-max]
+   +0  +0 |   0.0180 [0.0173-0.0186]      1.0 |   2.55 [2.53-2.55]   0.0027 [0.0026-0.0028] |     1.67 [1.66-1.67]   0.0060 [0.0057-0.0062]
+   -1  +0 |   0.0068 [0.0065-0.0077]      1.0 |   2.48 [2.46-2.49]   0.0034 [0.0033-0.0036] |     1.59 [1.59-1.60]   0.0119 [0.0115-0.0124]
+   -2  +0 |   0.0230 [0.0226-0.0240]      1.0 |   2.47 [2.45-2.48]   0.0036 [0.0035-0.0037] |     1.58 [1.57-1.58]   0.0142 [0.0136-0.0148]
+   -7  +0 |   0.1408 [0.1388-0.1437]      0.0 |   1.77 [1.77-1.78]   0.0830 [0.0793-0.0835] |     1.51 [1.51-1.51]   0.0290 [0.0282-0.0303]
+   +0  +1 |   0.0672 [0.0650-0.0681]      0.0 |   2.46 [2.45-2.46]   0.0044 [0.0042-0.0045] |     1.65 [1.65-1.66]   0.0070 [0.0068-0.0075]
+   +0  +2 |   0.0215 [0.0199-0.0223]      1.0 |   2.38 [2.37-2.38]   0.0060 [0.0058-0.0061] |     1.64 [1.63-1.65]   0.0081 [0.0076-0.0087]
+  per seed (42, 1, 2, 3, 4):
+   +0  +0  block p: 0.0174 0.0173 0.0180 0.0186 0.0186 | OR8 [CI]: 2.55 [1.40, 4.63]; 2.53 [1.40, 4.58]; 2.54 [1.40, 4.60]; 2.55 [1.40, 4.62]; 2.55 [1.40, 4.63] | CDC [CI]: 1.67 [1.17, 2.39]; 1.66 [1.16, 2.38]; 1.67 [1.17, 2.39]; 1.67 [1.16, 2.39]; 1.67 [1.16, 2.39]
+   -1  +0  block p: 0.0065 0.0068 0.0066 0.0073 0.0077 | OR8 [CI]: 2.49 [1.37, 4.53]; 2.46 [1.36, 4.46]; 2.48 [1.37, 4.49]; 2.48 [1.37, 4.50]; 2.48 [1.36, 4.49] | CDC [CI]: 1.60 [1.11, 2.29]; 1.59 [1.11, 2.28]; 1.60 [1.12, 2.29]; 1.59 [1.11, 2.29]; 1.59 [1.11, 2.28]
+   -2  +0  block p: 0.0226 0.0230 0.0227 0.0240 0.0237 | OR8 [CI]: 2.48 [1.37, 4.50]; 2.45 [1.35, 4.45]; 2.47 [1.36, 4.46]; 2.47 [1.36, 4.47]; 2.47 [1.36, 4.47] | CDC [CI]: 1.58 [1.10, 2.26]; 1.57 [1.10, 2.26]; 1.58 [1.10, 2.27]; 1.58 [1.10, 2.26]; 1.58 [1.10, 2.26]
+   -7  +0  block p: 0.1437 0.1407 0.1388 0.1408 0.1423 | OR8 [CI]: 1.77 [0.93, 3.40]; 1.77 [0.92, 3.39]; 1.78 [0.93, 3.39]; 1.77 [0.93, 3.38]; 1.78 [0.93, 3.40] | CDC [CI]: 1.51 [1.04, 2.18]; 1.51 [1.04, 2.18]; 1.51 [1.05, 2.18]; 1.51 [1.04, 2.18]; 1.51 [1.05, 2.18]
+   +0  +1  block p: 0.0650 0.0672 0.0668 0.0681 0.0672 | OR8 [CI]: 2.46 [1.34, 4.52]; 2.45 [1.34, 4.47]; 2.45 [1.34, 4.48]; 2.46 [1.34, 4.51]; 2.46 [1.34, 4.51] | CDC [CI]: 1.66 [1.16, 2.37]; 1.65 [1.15, 2.36]; 1.65 [1.15, 2.37]; 1.65 [1.15, 2.37]; 1.65 [1.15, 2.37]
+   +0  +2  block p: 0.0199 0.0207 0.0215 0.0223 0.0217 | OR8 [CI]: 2.38 [1.30, 4.37]; 2.37 [1.29, 4.33]; 2.37 [1.29, 4.34]; 2.38 [1.30, 4.36]; 2.38 [1.29, 4.37] | CDC [CI]: 1.65 [1.15, 2.36]; 1.63 [1.14, 2.34]; 1.64 [1.14, 2.35]; 1.64 [1.14, 2.35]; 1.64 [1.14, 2.35]
+
+====================================================================================================
+NUMBER OF TESTS / CONTRASTS REPORTED BY THIS SCRIPT (all post-review analyses are exploratory; no multiplicity correction)
+====================================================================================================
+  4 eight levels (block + 7 ORs): 32
+  5 LOCO (OR8 + CDC per refit): 496
+  7b IPW: 24
+  7c seed-42 grid (OR8 + block): 76
+  7c multi-seed (block + OR8 + CDC): 180
+  TOTAL: 808 (excl. LOCO refits: 312)
 
 ALL SELF-CHECKS PASSED

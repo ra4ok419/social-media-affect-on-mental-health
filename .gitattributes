@@ -1,0 +1,4 @@
+# Pin raw-input bytes to the hashes in SHA256SUMS on every OS (core.autocrlf would otherwise vary them)
+*.dat text eol=crlf
+*.sas text eol=crlf
+SHA256SUMS text eol=lf

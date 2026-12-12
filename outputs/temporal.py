@@ -453,7 +453,7 @@ B3_SEEDS = list(range(42, 42 + B3_N_REPEATS))
 
 def run_b3_updating(b2_out: dict[str, dict]) -> dict[str, pd.DataFrame]:
     print("\n" + "=" * 96)
-    print(f"SECTION B3: UPDATING WITH A SMALL SHARE OF 2025 SCHOOLS ({B3_N_REPEATS} REPEATS, SEEDS {B3_SEEDS[0]}..{B3_SEEDS[-1]})")
+    print(f"SECTION B3: UPDATING WITH A SMALL SHARE OF 2025 PSU CLUSTERS ({B3_N_REPEATS} REPEATS, SEEDS {B3_SEEDS[0]}..{B3_SEEDS[-1]})")
     print("=" * 96)
     print(f"Design: Within each repeat (seeds {B3_SEEDS[0]}..{B3_SEEDS[-1]}), randomly permute 2025 clusters (year, STRATUM, PSU).")
     print("        Update pool = first 30% of clusters (rounded, >=3); TEST = remaining clusters (fixed across fractions).")
@@ -680,14 +680,17 @@ def run_b3_updating(b2_out: dict[str, dict]) -> dict[str, pd.DataFrame]:
                         raise RuntimeError("non-finite test predictions")
                     md = compute_eval_metrics(d_test, outcome, p_test_d, with_cal_inference=False)
                 except (
-                    Exception,
                     PerfectSeparationError,
                     PerfectSeparationWarning,
                     ConvergenceWarning,
                     DomainWarning,
+                    np.linalg.LinAlgError,  # singular Hessian under (quasi-)separation
                 ):
-                    if fail_cat is None:
-                        fail_cat = "quasi_separation"
+                    fail_cat = "quasi_separation"
+                    d_fail_cats[frac][fail_cat] += 1
+                except (ValueError, RuntimeError):
+                    if fail_cat is None:  # not one of the pre-specified failure rules above: a real bug
+                        raise
                     d_fail_cats[frac][fail_cat] += 1
 
                 if fail_cat is None and md is not None:

@@ -1,5 +1,5 @@
 # Cross-check 2025 Full models and sm_grp block Wald test against R `survey`.
-# Run from repo root: "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" outputs/r_check/svyglm_check_2025.R
+# Run from repo root: Rscript outputs/r_check/svyglm_check_2025.R
 # Needs outputs/r_check/statsmodels_full_2025.csv (python outputs/r_check/export_statsmodels_2025.py)
 suppressPackageStartupMessages(library(survey))
 options(survey.lonely.psu = "adjust", width = 160)

@@ -18,8 +18,9 @@ import statsmodels.formula.api as smf
 from statsmodels.imputation.mice import MICEData
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analysis import SEED, fit_weighted_cluster_logit, format_p, load_and_prepare, wald_block_f_test  # noqa: E402
+from analysis import SEED, fit_weighted_cluster_logit, format_p, wald_block_f_test  # noqa: E402
 import robustness as rb  # noqa: E402
+from review_main import cdc_hi, load_with_race_sexid  # noqa: E402
 
 SLEEP, GRADE = rb.SLEEP_TERM, rb.GRADE_TERM
 COV = f"sex_f + {SLEEP} + cyberbullied + {GRADE} + active_d"
@@ -40,10 +41,11 @@ def wprev(d, col):
     return (np.average(d[col], weights=d["WEIGHT"]) * 100) if len(d) else np.nan
 
 
-df = load_and_prepare()
+df = load_with_race_sexid()  # load_and_prepare() rows + race from the .dat (same index, asserted there)
 df["sm8"] = df["social_media"].map(lambda v: str(int(v)) if pd.notna(v) else None)
-df["sm_hi"] = np.where(df["social_media"].notna(), (df["social_media"] >= 6).astype(float), np.nan)
+df["sm_hi"] = cdc_hi(df)
 W = {y: df[df.year == y].copy() for y in (2023, 2025)}
+NT = {}  # number of p-values / contrasts reported, by task
 
 # ---------------------------------------------------------------- TASK 4
 hdr("TASK 4: FULL MODEL WITH 8 SEPARATE SOCIAL-MEDIA LEVELS (ref = 1)")
@@ -58,6 +60,7 @@ for y, d in W.items():
         fit = fit_weighted_cluster_logit(d, f"{o} ~ C(sm8, Treatment('1')) + {COV}", [o, "sm8"] + COLS)
         assert fit["n"] == fit5["n"]
         F, q, ddf, p = wald_block_f_test(fit, "sm8")
+        NT["4 eight levels (block + 7 ORs)"] = NT.get("4 eight levels (block + 7 ORs)", 0) + 8
         print(f"\n--- {y} {o}: n={fit['n']}, G={fit['n_clusters']}, H={fit['n_strata']}, df={ddf}; block (7 terms) F({q},{ddf})={F:.2f}, p={format_p(p)}")
         print(f"  {'level':<5s} {'n_raw(outcome obs)':>18s} {'w.prev%':>8s} | {'n_model':>7s} {'OR [95% CI]':>20s} {'p':>8s}")
         dm = d.loc[fit["data_index"]]
@@ -92,6 +95,7 @@ for y, d in W.items():
             b = fit_weighted_cluster_logit(sub, fcdc, ccdc)["table"].loc["sm_hi"]
             rows.append((c, a["OR"], a["p"], b["OR"], b["p"]))
         r = pd.DataFrame(rows, columns=["cluster", "or8", "p8", "orc", "pc"])
+        NT["5 LOCO (OR8 + CDC per refit)"] = NT.get("5 LOCO (OR8 + CDC per refit)", 0) + 2 * len(r)
         # share of model-sample weight of each cluster for context
         wsh = dcc.groupby("cluster")["WEIGHT"].sum() / dcc["WEIGHT"].sum() * 100
         nn = dcc.groupby("cluster").size()
@@ -161,31 +165,57 @@ hdr("TASK 7b: IPW FOR COMPLETE-CASE SELECTION (within clusters where SM AND the 
 print("P(complete) ~ sex (+missing cat), grade (+missing cat), stratum; weighted logit (freq weights = WEIGHT); final weight = WEIGHT / p_hat, the product WEIGHT / p_hat is trimmed at its 99th percentile.")
 print("'complete' = outcome, social media and all covariates non-missing. Weights are treated as FIXED: uncertainty of p_hat and of the trimming is not propagated, and the response model ignores clustering, so CIs/p are approximate.")
 print("Population: clusters where SM was asked AND the given outcome was asked (clusters missing either item by design are dropped per outcome); not comparable with the 89-/55-cluster population.")
+print("Spec A = sex, grade, stratum FE (as before). Spec B = spec A + race/ethnicity (+missing cat) with cluster FE instead of stratum FE")
+print("(falls back to stratum FE if some cluster has completeness 0% or 100% among rows with sex and grade observed -> separation).")
+
+
+def ipw_fit(d, rhs, f5, c5):
+    m = smf.glm(f"cmp ~ {rhs}", data=d, family=sm.families.Binomial(), freq_weights=d.WEIGHT).fit()
+    ph = m.predict(d)
+    cc = d[d.cmp == 1].copy()
+    w = cc.WEIGHT / ph[cc.index]
+    cap = w.quantile(0.99)
+    cc["WEIGHT"] = np.minimum(w, cap)
+    assert (cc.WEIGHT > 0).all() and np.isfinite(cc.WEIGHT).all()
+    return ph, cc, cap, w, fit_weighted_cluster_logit(cc, f5, c5)
+
+
 for y, d0 in W.items():
     for o in OUTS:
         osh = d0.groupby("cluster")[o].transform(lambda v: v.isna().mean())
         d = d0[asked_mask[y] & (osh < 1.0)].copy()
         d["sexc"] = d.sex.fillna(-1).astype(int).astype(str)
         d["gradec"] = d.grade.fillna(-1).astype(int).astype(str)
+        d["racec"] = d.race.fillna("missing")
         f5, c5 = rb.full_formula_and_cols(o)
         d["cmp"] = d[c5].notna().all(axis=1).astype(float)
-        m = smf.glm("cmp ~ C(sexc) + C(gradec) + C(stratum_id)", data=d, family=sm.families.Binomial(), freq_weights=d.WEIGHT).fit()
-        d["ph"] = m.predict(d)
-        cc = d[d.cmp == 1].copy()
-        w = cc.WEIGHT / cc.ph
-        cap = w.quantile(0.99)
-        cc["WEIGHT"] = np.minimum(w, cap)
-        assert (cc.WEIGHT > 0).all() and np.isfinite(cc.WEIGHT).all()
-        ipw = fit_weighted_cluster_logit(cc, f5, c5)
+        ph, cc, cap, wraw, ipw = ipw_fit(d, "C(sexc) + C(gradec) + C(stratum_id)", f5, c5)
+        d["ph"] = ph
+        sg = d.sex.isna() | d.grade.isna()
+        assert d.cmp[sg].sum() == 0  # rows missing sex/grade can never be complete -> perfect separation
+        okc = d[~sg].groupby("cluster")["cmp"].mean()
+        fe = "C(cluster)" if ((okc > 0) & (okc < 1)).all() else "C(stratum_id)"
+        phB, ccB, capB, _, ipwB = ipw_fit(d, f"C(sexc) + C(gradec) + C(racec) + {fe}", f5, c5)
         cc0 = fit_weighted_cluster_logit(d[d.cmp == 1], f5, c5)
-        F0, q, ddf, p0 = wald_block_f_test(cc0, "sm_grp")
-        F1, q, ddf1, p1 = wald_block_f_test(ipw, "sm_grp")
         assert round(cc0["table"].loc[SM8, "OR"], 2) == REF[(y, o)]
+        c1 = d.cmp == 1
         print(f"\n--- {y} {o}: asked rows {len(d)}, complete {int(d.cmp.sum())} ({d.cmp.mean()*100:.1f}%); p_hat range {d.ph.min():.3f}-{d.ph.max():.3f}; IPW weight cap (99th pct) {cap:.3f}; max/min weight ratio {cc.WEIGHT.max()/cc.WEIGHT.min():.1f}; Kish n_eff {rb.kish_neff(cc.WEIGHT.to_numpy()):.0f} of {len(cc)}")
-        print(f"  {'':<14s} {'OR 8 vs 1 [CI]':>20s} {'p':>8s} {'block F':>9s} {'block p':>8s}   CDC-free terms: OR 7 / OR 6")
-        for lab, f, FF, pp in [("complete-case", cc0, F0, p0), ("IPW", ipw, F1, p1)]:
+        print(f"  cause of extreme p_hat: {int(sg.sum())} rows missing sex or grade (0 complete -> separation), their max p_hat {d.ph[sg].max():.2e}; "
+              f"rows with sex & grade: p_hat {d.ph[~sg].min():.3f}-{d.ph[~sg].max():.3f}; complete rows: p_hat {d.ph[c1].min():.3f}-{d.ph[c1].max():.3f}")
+        rw = d.WEIGHT[c1]
+        print(f"  weight ratios among complete rows: raw WEIGHT max/min {rw.max()/rw.min():.1f}; 1/p_hat max/min {(1/d.ph[c1]).max()/(1/d.ph[c1]).min():.2f}; "
+              f"WEIGHT/p_hat untrimmed {wraw.max()/wraw.min():.1f}; trimmed {cc.WEIGHT.max()/cc.WEIGHT.min():.1f}; whole-wave raw WEIGHT max/min {d0.WEIGHT.max()/d0.WEIGHT.min():.1f}")
+        mw = d0.groupby(d0.race.fillna("missing"))["WEIGHT"].median().sort_values()
+        lo = d0.nsmallest(max(1, len(d0) // 100), "WEIGHT").race.fillna("missing").value_counts(normalize=True)
+        print(f"  median raw WEIGHT by race (whole wave): " + ", ".join(f"{k} {v:.3f}" for k, v in mw.items()))
+        print(f"  race of lowest-1% raw weights (whole wave): " + ", ".join(f"{k} {v*100:.0f}%" for k, v in lo.items()) + f"; race of min-weight row: {d0.loc[d0.WEIGHT.idxmin(), 'race']}")
+        print(f"  spec B: FE = {fe}; p_hat complete rows {phB[c1].min():.3f}-{phB[c1].max():.3f}; cap {capB:.3f}; max/min weight ratio {ccB.WEIGHT.max()/ccB.WEIGHT.min():.1f}; Kish n_eff {rb.kish_neff(ccB.WEIGHT.to_numpy()):.0f}")
+        print(f"  {'':<14s} {'OR 8 vs 1 [CI]':>20s} {'p':>8s} {'block F':>9s} {'block p':>8s}   OR 7 / OR 6")
+        for lab, f in [("complete-case", cc0), ("IPW spec A", ipw), ("IPW spec B", ipwB)]:
+            FF, q, ddf, pp = wald_block_f_test(f, "sm_grp")
             t = f["table"]
             print(f"  {lab:<14s} {fmt(t.loc[SM8]):>20s} {format_p(t.loc[SM8,'p']):>8s} {FF:9.2f} {format_p(pp):>8s}   {t.loc[rb.SM_KEYS[2],'OR']:.2f} / {t.loc[rb.SM_KEYS[1],'OR']:.2f}")
+            NT["7b IPW"] = NT.get("7b IPW", 0) + 2
 
 # ---------------------------------------------------------------- TASK 7c
 hdr("TASK 7c: DELTA / TIPPING ANALYSIS (2023, MICEData PMM, m = 20 as in robustness.py)")
@@ -198,28 +228,37 @@ obs = {c: ask[c].notna().to_numpy() for c in rb.RAW_IMP_VARS}
 sm_miss = ~obs["social_media"]
 print(f"Asked-cluster rows {len(ask)}; rows with imputed social_media (item nonresponse): {int(sm_miss.sum())}; of those with sad_hopeless observed {int((sm_miss & obs['sad_hopeless']).sum())}, pmh observed {int((sm_miss & obs['poor_mental_health']).sum())}")
 M = 20
-np.random.seed(SEED)
-md = MICEData(imp_df, rng=SEED)
-md.update_all(10)
-imps = []
-for j in range(M):
-    if j > 0:
-        md.update_all(4)
-    s_ = md.next_sample().copy()
-    x = s_[rb.RAW_IMP_VARS].copy()
-    for c in ["WEIGHT", "stratum_id", "cluster"]:
-        x[c] = ask[c].to_numpy()
-    imps.append(x)
+
+
+def make_imps(seed):
+    np.random.seed(seed)
+    md = MICEData(imp_df, rng=seed)
+    md.update_all(10)
+    out = []
+    for j in range(M):
+        if j > 0:
+            md.update_all(4)
+        s_ = md.next_sample().copy()
+        x = s_[rb.RAW_IMP_VARS].copy()
+        for c in ["WEIGHT", "stratum_id", "cluster"]:
+            x[c] = ask[c].to_numpy()
+        out.append(x)
+    return out
+
+
+t0 = time.perf_counter()
+imps = make_imps(SEED)
+print(f"[MICE time for one seed (m={M}): {time.perf_counter()-t0:.0f}s]")
 yobs = {"sad_hopeless": ask["sad_hopeless"].to_numpy(dtype=float),
         "pmh_high": np.where(ask["poor_mental_health"].notna(), (ask["poor_mental_health"] >= 4).astype(float), np.nan)}
 
 
-def tip_cell(k1, k0, o):
+def tip_cell(k1, k0, o, imps=imps, cdc=False):
     """Shift imputed SM by k1 for non-responders with outcome=1 and by k0 for outcome=0."""
     f5, c5 = rb.full_formula_and_cols(o)
     mid = obs[RAW[o]]
     y = yobs[o]
-    fits = []
+    fits, fitc = [], []
     for x in imps:
         xs = x.copy()
         sh = np.where(y == 1, k1, k0)
@@ -228,12 +267,16 @@ def tip_cell(k1, k0, o):
         xs["social_media"] = v
         xs = rb.derive_analysis_cols(xs)
         fits.append(fit_weighted_cluster_logit(xs.loc[mid], f5, c5, n_total_override=len(ask)))
+        if cdc:
+            xs["sm_hi"] = cdc_hi(xs)
+            fitc.append(fit_weighted_cluster_logit(xs.loc[mid], f"{o} ~ sm_hi + {COV}", [o, "sm_hi"] + COLS, n_total_override=len(ask)))
     dfc = fits[0]["df_design"]
     names = list(fits[0]["res"].params.index)
-    pooled = rb.pool_rubin_scalar(np.array([f["res"].params[SM8] for f in fits]), np.array([f["res"].bse[SM8] ** 2 for f in fits]), dfc)
+    pool = lambda fs, k: rb.pool_rubin_scalar(np.array([f["res"].params[k] for f in fs]), np.array([f["res"].bse[k] ** 2 for f in fs]), dfc)
+    pooled = pool(fits, SM8)
     idx = [names.index(q) for q in rb.SM_KEYS]
     d1 = rb.pool_d1_block([f["res"].params.to_numpy()[idx] for f in fits], [f["res"].cov_params().to_numpy()[np.ix_(idx, idx)] for f in fits], dfc)
-    return pooled, d1
+    return (pooled, d1, pool(fitc, "sm_hi")) if cdc else (pooled, d1)
 
 
 def show(title, cells):
@@ -258,6 +301,7 @@ diff = [(k, 0) for k in (-7, -2, -1, 1, 2, 7)] + [(0, k) for k in (-7, -2, -1, 1
 for k1, k0 in [(k, k) for k in uni] + diff:
     for o in OUTS:
         tip[(k1, k0, o)] = tip_cell(k1, k0, o)
+        NT["7c seed-42 grid (OR8 + block)"] = NT.get("7c seed-42 grid (OR8 + block)", 0) + 2
 show("(i) UNIFORM shift (k1 = k0 = k; non-differential, cannot reverse the sign by construction)", [(k, k) for k in uni])
 show("(ii) OUTCOME-DEPENDENT shift (MNAR): non-responders with outcome=1 shifted by k1 (k0=0), or with outcome=0 by k0 (k1=0)", diff)
 print("  (+-7 = extreme bounding: imputed SM pushed to 8 / 1 for nearly all affected non-responders; k clipped to 1..8; only rows with observed outcome enter the model.)")
@@ -274,4 +318,46 @@ for o in OUTS:
     mine = tip[(0, 0, o)][0]["OR"]
     print(f"  check k=0 {o}: OR8 here (m=20) {mine:.3f} vs plain MICE m=20 {po:.3f}")
     assert abs(np.log(mine / po)) < 0.10, (o, mine, po)
+# seed-42 numbers as published before this revision (reviewer reproduced them on other library versions)
+assert round(tip[(0, 0, "sad_hopeless")][0]["OR"], 3) == 1.720 and round(tip[(0, 0, "pmh_high")][0]["OR"], 3) == 2.550
+assert round(tip[(0, 0, "pmh_high")][1]["p_reiter"], 4) == 0.0174 and round(tip[(-1, 0, "sad_hopeless")][1]["p_reiter"], 4) == 0.0680
+
+# ---------------------------------------------------------------- TASK 7c (iii) multi-seed
+SEEDS = [SEED, 1, 2, 3, 4]
+KEY = [(0, 0), (-1, 0), (-2, 0), (-7, 0), (0, 1), (0, 2)]
+hdr(f"TASK 7c (iii): SEED ROBUSTNESS OF KEY MNAR SHIFTS ({len(SEEDS)} MICE seeds x m = {M}; Rubin pooling within seed)")
+print("CDC contrast = binary indicator SM 6-8 vs 1-5 (review_main.cdc_hi) in place of the 5 SM groups, same covariates.")
+t0 = time.perf_counter()
+ms = {}
+for sd in SEEDS:
+    im = imps if sd == SEED else make_imps(sd)
+    for k1, k0 in KEY:
+        for o in OUTS:
+            ms[(sd, k1, k0, o)] = tip_cell(k1, k0, o, imps=im, cdc=True)
+            NT["7c multi-seed (block + OR8 + CDC)"] = NT.get("7c multi-seed (block + OR8 + CDC)", 0) + 3
+            if sd == SEED:  # same imputations -> must equal the seed-42 grid above exactly
+                assert ms[(sd, k1, k0, o)][1]["p_reiter"] == tip[(k1, k0, o)][1]["p_reiter"]
+print(f"[multi-seed time {time.perf_counter()-t0:.0f}s]")
+mm = lambda a, f="{:.4f}": f"{f.format(np.median(a))} [{f.format(a.min())}-{f.format(a.max())}]"
+for o in OUTS:
+    print(f"\n  {o}")
+    print(f"  {'k1':>3s} {'k0':>3s} | {'block p med [min-max]':>24s} {'frac<.05':>8s} | {'OR8 med [min-max]':>18s} {'p(OR8) med [min-max]':>24s} | {'CDC OR med [min-max]':>20s} {'p(CDC) med [min-max]':>24s}")
+    for k1, k0 in KEY:
+        r = [ms[(sd, k1, k0, o)] for sd in SEEDS]
+        bp = np.array([x[1]["p_reiter"] for x in r])
+        o8 = np.array([x[0]["OR"] for x in r])
+        p8 = np.array([x[0]["p"] for x in r])
+        oc = np.array([x[2]["OR"] for x in r])
+        pc = np.array([x[2]["p"] for x in r])
+        print(f"  {k1:>+3d} {k0:>+3d} | {mm(bp):>24s} {np.mean(bp < 0.05):8.1f} | {mm(o8, '{:.2f}'):>18s} {mm(p8):>24s} | {mm(oc, '{:.2f}'):>20s} {mm(pc):>24s}")
+    print("  per seed (" + ", ".join(map(str, SEEDS)) + "):")
+    for k1, k0 in KEY:
+        print(f"  {k1:>+3d} {k0:>+3d}  block p: " + " ".join(f"{ms[(sd, k1, k0, o)][1]['p_reiter']:.4f}" for sd in SEEDS)
+              + " | OR8 [CI]: " + "; ".join(fmt(ms[(sd, k1, k0, o)][0]) for sd in SEEDS)
+              + " | CDC [CI]: " + "; ".join(fmt(ms[(sd, k1, k0, o)][2]) for sd in SEEDS))
+
+hdr("NUMBER OF TESTS / CONTRASTS REPORTED BY THIS SCRIPT (all post-review analyses are exploratory; no multiplicity correction)")
+for k, v in NT.items():
+    print(f"  {k}: {v}")
+print(f"  TOTAL: {sum(NT.values())} (excl. LOCO refits: {sum(v for k, v in NT.items() if not k.startswith('5'))})")
 print("\nALL SELF-CHECKS PASSED")

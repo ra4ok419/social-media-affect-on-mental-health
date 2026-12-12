@@ -1,0 +1,23 @@
+name: tests
+
+on: [push, pull_request]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      # .gitattributes checks out .dat/.sas with CRLF, so the bytes match SHA256SUMS on Linux too
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Verify raw-data checksums
+        run: sha256sum -c SHA256SUMS
+      # Tests fit no models: install the pinned requirements minus the ML-only packages (torch, xgboost, lightgbm)
+      - name: Install dependencies
+        run: |
+          grep -vE '^(torch|xgboost|lightgbm)==' requirements.txt > /tmp/requirements-ci.txt
+          pip install -r /tmp/requirements-ci.txt
+      - name: Run tests
+        run: pytest -q

@@ -8,7 +8,9 @@ comprehensive EDA diagnostics, and generates 6 figures in outputs/figures/.
 
 from __future__ import annotations
 
+import hashlib
 import re
+from functools import cache
 from pathlib import Path
 
 import matplotlib
@@ -234,6 +236,24 @@ def parse_sas_input(sas_path: Path) -> tuple[dict[str, tuple[int, int]], dict[st
     return positions, labels
 
 
+@cache
+def verify_checksum(path: Path) -> None:
+    """Check a raw input against SHA256SUMS in the repo root (hashed once per process)."""
+    sums_path = ROOT / "SHA256SUMS"
+    if not sums_path.exists():
+        print(f"WARNING: {sums_path.name} not found; skipping checksum of {path.name}")
+        return
+    sums = {name.strip(): h for h, name in (ln.split(None, 1) for ln in sums_path.read_text().splitlines() if ln.strip())}
+    if path.name not in sums:
+        raise RuntimeError(f"{path.name} is not listed in {sums_path.name}; add its hash or check the file name.")
+    actual = hashlib.sha256(path.read_bytes()).hexdigest()
+    if sums[path.name] != actual:
+        raise RuntimeError(
+            f"SHA256 mismatch for {path.name}: expected {sums[path.name]}, got {actual}. "
+            "The raw input differs from the version this analysis was run on."
+        )
+
+
 def load_wave(year: int) -> tuple[pd.DataFrame, dict[str, list[str]]]:
     """Verify SAS layout and load one YRBS wave without dropping blank rows."""
     spec = WAVE_SPECS[year]
@@ -243,30 +263,35 @@ def load_wave(year: int) -> tuple[pd.DataFrame, dict[str, list[str]]]:
     col_slices: dict[str, tuple[int, int]] = {}
     for out_name, (sas_var, exp_start, exp_width) in spec["vars"].items():
         key = sas_var.upper()
-        assert key in positions, f"{sas_var} not found in {spec['sas_input'].name}"
+        if key not in positions:
+            raise ValueError(f"{sas_var} not found in {spec['sas_input'].name}")
         parsed_start, parsed_width = positions[key]
-        assert parsed_start == exp_start and parsed_width == exp_width, (
-            f"Mismatch for {year} {out_name} ({sas_var}): "
-            f"expected @{exp_start} w={exp_width}, parsed @{parsed_start} w={parsed_width}"
-        )
+        if not (parsed_start == exp_start and parsed_width == exp_width):
+            raise ValueError(
+                f"Mismatch for {year} {out_name} ({sas_var}): "
+                f"expected @{exp_start} w={exp_width}, parsed @{parsed_start} w={parsed_width}"
+            )
         sas_lbl = sas_labels.get(key, "")
         expected_kw = EXPECTED_LABEL_KEYWORDS[out_name]
-        assert expected_kw in sas_lbl.lower(), (
-            f"Label check failed for {year} {out_name} ({sas_var}): "
-            f"label='{sas_lbl}' does not contain '{expected_kw}'"
-        )
+        if expected_kw not in sas_lbl.lower():
+            raise ValueError(
+                f"Label check failed for {year} {out_name} ({sas_var}): "
+                f"label='{sas_lbl}' does not contain '{expected_kw}'"
+            )
         col_slices[out_name] = (parsed_start - 1, parsed_start - 1 + parsed_width)
         print(
             f"  {out_name:20s} <- {sas_var:7s} @{parsed_start:<3d} w={parsed_width:<2d} | SAS label: {sas_lbl}"
         )
 
+    verify_checksum(spec["dat"])
     # Read raw lines directly so no row with blank selected columns is ever dropped.
     with spec["dat"].open("r", encoding="ascii") as f:
         lines = [line.rstrip("\r\n") for line in f]
 
-    assert len(lines) == EXPECTED_ROWS[year], (
-        f"Row count mismatch for {year}: got {len(lines)}, expected {EXPECTED_ROWS[year]}"
-    )
+    if len(lines) != EXPECTED_ROWS[year]:
+        raise ValueError(
+            f"Row count mismatch for {year}: got {len(lines)}, expected {EXPECTED_ROWS[year]}"
+        )
 
     raw_columns: dict[str, list[float]] = {name: [] for name in spec["vars"]}
     out_of_range_raw: dict[str, list[str]] = {name: [] for name in spec["vars"]}
@@ -299,9 +324,11 @@ def load_wave(year: int) -> tuple[pd.DataFrame, dict[str, list[str]]]:
     for col, valid_set in VALID_FINAL_CODES.items():
         non_null = df[col].dropna()
         bad = non_null[~non_null.isin(valid_set)]
-        assert len(bad) == 0, f"Unexpected recoded values in {year} {col}: {bad.unique()}"
+        if len(bad) != 0:
+            raise ValueError(f"Unexpected recoded values in {year} {col}: {bad.unique()}")
 
-    assert len(df) == EXPECTED_ROWS[year], f"Post-load row count mismatch for {year}"
+    if len(df) != EXPECTED_ROWS[year]:
+        raise ValueError(f"Post-load row count mismatch for {year}")
     return df[ORDERED_COLS], out_of_range_raw
 
 
@@ -1097,9 +1124,8 @@ def main() -> None:
     df_2025, oor_2025 = load_wave(2025)
     df = pd.concat([df_2023, df_2025], ignore_index=True)
 
-    assert len(df_2023) == 20103
-    assert len(df_2025) == 10710
-    assert len(df) == 30813
+    if (len(df_2023), len(df_2025), len(df)) != (20103, 10710, 30813):
+        raise ValueError(f"Unexpected row counts 2023/2025/total: {len(df_2023)}/{len(df_2025)}/{len(df)}")
 
     # Save combined CSV for downstream analyst
     DATA_OUT_DIR.mkdir(parents=True, exist_ok=True)

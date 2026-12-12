@@ -1,6 +1,6 @@
 # Cross-check 2023 Full models, block tests, and Rao-Scott chi-square against R `survey`
 # Run from workspace root:
-#   "C:\Program Files\R\R-4.6.2\bin\Rscript.exe" outputs/r_check/svyglm_check.R
+#   Rscript outputs/r_check/svyglm_check.R
 
 suppressPackageStartupMessages(library(survey))
 

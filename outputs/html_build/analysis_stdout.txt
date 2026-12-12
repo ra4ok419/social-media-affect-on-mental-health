@@ -1,0 +1,403 @@
+CDC YRBS 2023 (MAIN) & 2025 (REPLICATION) STATISTICAL ANALYSIS
+Dataset: outputs\data\yrbs_2023_2025.csv | total=30813 (2023=20103, 2025=10710)
+Model specification: Weighted logistic regression via statsmodels GLM(Binomial, var_weights=WEIGHT)
+with cluster-robust SE by cluster=(year, STRATUM, PSU). Per-parameter CIs and p-values use
+Student's t with df = G - H (clusters - strata); joint/block Wald tests use F(q, G - H).
+Approximates (without within-stratum score centering or FPC) full design-based Taylor linearisation.
+Sleep reference = 8h (code 5, CDC teen minimum & 2023 trough). Per-model complete cases (no imputation).
+
+========================================================================================
+SECTION 1: 2023 DESCRIPTIVE WEIGHTED PREVALENCE BY SOCIAL MEDIA
+========================================================================================
+Note: Weighted % are WEIGHT-weighted point estimates (matching outputs/eda.py).
+
+--- 1A. 2023 by raw social_media code (1-8) ---
+  Code Label          |  n_sad Sad_Unw% Sad_Wgt% |  n_pmh PMH_Unw% PMH_Wgt%
+     1 Do not use     |   1060    31.70    31.61 |    784    20.28    15.50
+     2 Few times/mo   |    396    33.08    33.07 |    307    17.59    14.65
+     3 ~Once/wk       |    221    35.29    37.70 |    175    21.71    20.84
+     4 Few times/wk   |    699    36.91    35.22 |    537    25.88    26.85
+     5 ~Once/day      |    901    31.74    27.70 |    674    24.63    22.25
+     6 Several/day    |   5858    40.54    40.35 |   4587    30.39    28.64
+     7 ~Once/hr       |   1171    41.25    37.75 |    856    32.36    31.24
+     8 >Once/hr       |   4769    49.28    46.80 |   3682    35.31    33.10
+
+--- 1B. 2023 by EDA social_media group (1 / 2-5 / 6 / 7 / 8) ---
+  Group Label                    |  n_sad Sad_Unw% Sad_Wgt% |  n_pmh PMH_Unw% PMH_Wgt%
+  1     1: Do not use            |   1060    31.70    31.61 |    784    20.28    15.50
+  2-5   2-5: Monthly to ~1/day   |   2217    33.96    32.09 |   1693    23.45    22.14
+  6     6: Several/day           |   5858    40.54    40.35 |   4587    30.39    28.64
+  7     7: ~Once/hr              |   1171    41.25    37.75 |    856    32.36    31.24
+  8     8: >Once/hr              |   4769    49.28    46.80 |   3682    35.31    33.10
+
+--- 1C. 2023 by EDA social_media group x sex (Weighted %) ---
+  Sex     Group |  n_sad Sad_Wgt% |  n_pmh PMH_Wgt%
+  Female  1     |    375    46.46 |    293    20.95
+  Female  2-5   |    855    43.53 |    645    28.17
+  Female  6     |   3039    52.12 |   2361    37.92
+  Female  7     |    542    56.42 |    382    46.17
+  Female  8     |   2628    58.72 |   2015    44.09
+    -> Female (8 vs 1): sad_hopeless diff=+12.26 pp (ratio=1.26); pmh_high diff=+23.14 pp (ratio=2.10)
+  Male    1     |    672    23.45 |    485    12.59
+  Male    2-5   |   1341    24.28 |   1033    17.68
+  Male    6     |   2791    28.44 |   2213    19.33
+  Male    7     |    622    24.01 |    472    20.50
+  Male    8     |   2119    32.81 |   1655    20.06
+    -> Male (8 vs 1): sad_hopeless diff=+9.36 pp (ratio=1.40); pmh_high diff=+7.46 pp (ratio=1.59)
+
+========================================================================================
+SECTION 2: Q1 (UNADJUSTED + SHAPE CONTRASTS) & Q2 (ADJUSTED: CORE AND FULL) — 2023 MAIN
+========================================================================================
+
+>>> OUTCOME (2023): sad_hopeless (MAIN outcome)
+  [Check] Manual weighted cluster sandwich SE max abs diff = 2.78e-16
+
+[2023 Q1 Unadjusted (all available) — sad_hopeless]
+  n=15075/20103 (dropped=5028, 25.01%), clusters=79, strata=16, df=63
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.02      [0.63, 1.65] |   0.9264
+  SM: 6 (Several/day) vs 1       |    1.46      [0.80, 2.68] |   0.2139
+  SM: 7 (~Once/hr) vs 1          |    1.31      [0.69, 2.51] |   0.4060
+  SM: 8 (>Once/hr) vs 1          |    1.90      [1.05, 3.46] |   0.0352
+  Joint Wald F-test (sm_grp): F(4, 63)=8.97, p=<0.0001
+  Shape contrast: SM 7 vs 6 (OR_7/OR_6): ratio=0.90 [0.74, 1.08], t(63)=-1.15, p=0.2531
+  Shape contrast: SM 8 vs 6 (OR_8/OR_6): ratio=1.30 [1.16, 1.46], t(63)=4.49, p=<0.0001
+
+[2023 Q2 Core Adjusted (sex + sleep + cyberbullied) — sad_hopeless]
+  n=13473/20103 (dropped=6630, 32.98%), clusters=76, strata=16, df=60
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.05      [0.69, 1.60] |   0.8129
+  SM: 6 (Several/day) vs 1       |    1.42      [0.92, 2.19] |   0.1070
+  SM: 7 (~Once/hr) vs 1          |    1.35      [0.81, 2.23] |   0.2413
+  SM: 8 (>Once/hr) vs 1          |    1.57      [1.02, 2.40] |   0.0408
+  Sleep: <=4h vs 8h              |    4.24      [3.30, 5.43] |  <0.0001
+  Sleep: 5h vs 8h                |    3.50      [2.84, 4.33] |  <0.0001
+  Sleep: 6h vs 8h                |    2.13      [1.77, 2.56] |  <0.0001
+  Sleep: 7h vs 8h                |    1.42      [1.15, 1.75] |   0.0016
+  Sleep: 9h vs 8h                |    1.00      [0.71, 1.41] |   0.9836
+  Sleep: >=10h vs 8h             |    1.44      [0.87, 2.37] |   0.1514
+  Sex: Female vs Male            |    2.72      [2.39, 3.09] |  <0.0001
+  Cyberbullied: Yes vs No        |    4.56      [3.50, 5.96] |  <0.0001
+  Joint Wald F-test (sm_grp): F(4, 60)=3.95, p=0.0065
+
+[2023 Q2 Unadjusted on Full-model sample (like-for-like) — sad_hopeless]
+  n=13351/20103 (dropped=6752, 33.59%), clusters=76, strata=16, df=60
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    0.98      [0.60, 1.61] |   0.9500
+  SM: 6 (Several/day) vs 1       |    1.42      [0.75, 2.68] |   0.2730
+  SM: 7 (~Once/hr) vs 1          |    1.30      [0.66, 2.56] |   0.4348
+  SM: 8 (>Once/hr) vs 1          |    1.81      [0.97, 3.39] |   0.0628
+  Joint Wald F-test (sm_grp): F(4, 60)=7.43, p=<0.0001
+
+[2023 Q2 Full Adjusted (+ grade + active_days) — sad_hopeless]
+  n=13351/20103 (dropped=6752, 33.59%), clusters=76, strata=16, df=60
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.10      [0.73, 1.63] |   0.6513
+  SM: 6 (Several/day) vs 1       |    1.52      [1.02, 2.26] |   0.0398
+  SM: 7 (~Once/hr) vs 1          |    1.46      [0.91, 2.35] |   0.1165
+  SM: 8 (>Once/hr) vs 1          |    1.65      [1.11, 2.44] |   0.0132
+  Sleep: <=4h vs 8h              |    3.93      [3.07, 5.05] |  <0.0001
+  Sleep: 5h vs 8h                |    3.37      [2.74, 4.14] |  <0.0001
+  Sleep: 6h vs 8h                |    2.08      [1.74, 2.48] |  <0.0001
+  Sleep: 7h vs 8h                |    1.42      [1.15, 1.75] |   0.0013
+  Sleep: 9h vs 8h                |    1.00      [0.70, 1.41] |   0.9867
+  Sleep: >=10h vs 8h             |    1.42      [0.86, 2.33] |   0.1678
+  Grade: 10th vs 9th             |    0.99      [0.83, 1.17] |   0.8639
+  Grade: 11th vs 9th             |    1.03      [0.85, 1.25] |   0.7828
+  Grade: 12th vs 9th             |    0.89      [0.72, 1.09] |   0.2581
+  Grade: Other/Ungraded vs 9th   |    0.81      [0.13, 5.26] |   0.8245
+  Sex: Female vs Male            |    2.53      [2.22, 2.88] |  <0.0001
+  Cyberbullied: Yes vs No        |    4.52      [3.53, 5.78] |  <0.0001
+  Active days: per +1 day/wk     |    0.93      [0.91, 0.96] |  <0.0001
+  Joint Wald F-test (sm_grp): F(4, 60)=4.47, p=0.0032
+  Full shape contrast: SM 7 vs 6      : ratio=0.96 [0.78, 1.18], t(60)=-0.39, p=0.7012
+  Full shape contrast: SM 8 vs 6      : ratio=1.09 [0.96, 1.23], t(60)=1.33, p=0.1872
+
+>>> OUTCOME (2023): poor_mental_health 4-5 vs 1-3 (SECOND outcome)
+
+[2023 Q1 Unadjusted (all available) — pmh_high]
+  n=11602/20103 (dropped=8501, 42.29%), clusters=76, strata=16, df=60
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.55      [1.10, 2.18] |   0.0123
+  SM: 6 (Several/day) vs 1       |    2.19      [1.55, 3.08] |  <0.0001
+  SM: 7 (~Once/hr) vs 1          |    2.48      [1.70, 3.62] |  <0.0001
+  SM: 8 (>Once/hr) vs 1          |    2.70      [1.95, 3.74] |  <0.0001
+  Joint Wald F-test (sm_grp): F(4, 60)=11.02, p=<0.0001
+  Shape contrast: SM 7 vs 6 (OR_7/OR_6): ratio=1.13 [0.90, 1.42], t(60)=1.09, p=0.2812
+  Shape contrast: SM 8 vs 6 (OR_8/OR_6): ratio=1.23 [1.06, 1.44], t(60)=2.73, p=0.0083
+
+[2023 Q2 Core Adjusted (sex + sleep + cyberbullied) — pmh_high]
+  n=11068/20103 (dropped=9035, 44.94%), clusters=75, strata=16, df=59
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.69      [1.04, 2.74] |   0.0352
+  SM: 6 (Several/day) vs 1       |    2.31      [1.26, 4.25] |   0.0079
+  SM: 7 (~Once/hr) vs 1          |    2.88      [1.53, 5.43] |   0.0015
+  SM: 8 (>Once/hr) vs 1          |    2.43      [1.31, 4.51] |   0.0055
+  Sleep: <=4h vs 8h              |    4.44      [3.29, 6.00] |  <0.0001
+  Sleep: 5h vs 8h                |    2.59      [2.09, 3.20] |  <0.0001
+  Sleep: 6h vs 8h                |    2.02      [1.63, 2.51] |  <0.0001
+  Sleep: 7h vs 8h                |    1.25      [1.03, 1.51] |   0.0237
+  Sleep: 9h vs 8h                |    0.85      [0.51, 1.44] |   0.5493
+  Sleep: >=10h vs 8h             |    1.95      [1.08, 3.50] |   0.0268
+  Sex: Female vs Male            |    2.52      [2.17, 2.92] |  <0.0001
+  Cyberbullied: Yes vs No        |    2.33      [1.77, 3.06] |  <0.0001
+  Joint Wald F-test (sm_grp): F(4, 59)=3.01, p=0.0252
+
+[2023 Q2 Unadjusted on Full-model sample (like-for-like) — pmh_high]
+  n=10958/20103 (dropped=9145, 45.49%), clusters=75, strata=16, df=59
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.53      [1.07, 2.19] |   0.0218
+  SM: 6 (Several/day) vs 1       |    2.20      [1.55, 3.14] |  <0.0001
+  SM: 7 (~Once/hr) vs 1          |    2.61      [1.76, 3.86] |  <0.0001
+  SM: 8 (>Once/hr) vs 1          |    2.68      [1.91, 3.76] |  <0.0001
+  Joint Wald F-test (sm_grp): F(4, 59)=10.71, p=<0.0001
+
+[2023 Q2 Full Adjusted (+ grade + active_days) — pmh_high]
+  n=10958/20103 (dropped=9145, 45.49%), clusters=75, strata=16, df=59
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.72      [1.05, 2.83] |   0.0319
+  SM: 6 (Several/day) vs 1       |    2.34      [1.28, 4.28] |   0.0067
+  SM: 7 (~Once/hr) vs 1          |    2.99      [1.58, 5.66] |   0.0011
+  SM: 8 (>Once/hr) vs 1          |    2.46      [1.33, 4.55] |   0.0049
+  Sleep: <=4h vs 8h              |    4.40      [3.26, 5.95] |  <0.0001
+  Sleep: 5h vs 8h                |    2.63      [2.11, 3.28] |  <0.0001
+  Sleep: 6h vs 8h                |    2.02      [1.63, 2.50] |  <0.0001
+  Sleep: 7h vs 8h                |    1.26      [1.04, 1.53] |   0.0183
+  Sleep: 9h vs 8h                |    0.89      [0.53, 1.52] |   0.6779
+  Sleep: >=10h vs 8h             |    1.96      [1.09, 3.51] |   0.0248
+  Grade: 10th vs 9th             |    1.05      [0.84, 1.29] |   0.6821
+  Grade: 11th vs 9th             |    1.19      [0.93, 1.51] |   0.1558
+  Grade: 12th vs 9th             |    0.98      [0.83, 1.16] |   0.7905
+  Grade: Other/Ungraded vs 9th   |    1.13      [0.26, 5.01] |   0.8676
+  Sex: Female vs Male            |    2.49      [2.13, 2.91] |  <0.0001
+  Cyberbullied: Yes vs No        |    2.32      [1.76, 3.05] |  <0.0001
+  Active days: per +1 day/wk     |    0.99      [0.95, 1.02] |   0.4199
+  Joint Wald F-test (sm_grp): F(4, 59)=3.20, p=0.0190
+  Full shape contrast: SM 7 vs 6      : ratio=1.28 [0.99, 1.65], t(59)=1.93, p=0.0589
+  Full shape contrast: SM 8 vs 6      : ratio=1.05 [0.90, 1.23], t(59)=0.65, p=0.5173
+
+========================================================================================
+SECTION 3: Q3 — SEX MODERATION (social_media x sex, 2023 MAIN)
+========================================================================================
+Note: Interaction terms on OR scale are Ratios of Odds Ratios (ROR = OR_Female / OR_Male).
+
+[2023 Q3 Interaction (Full + sm_grp*sex_f) — sad_hopeless]
+  n=13351/20103 (dropped=6752, 33.59%), clusters=76, strata=16, df=60
+  Term                           |     ROR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM(2-5) x Female [ROR]         |    0.79      [0.45, 1.37] |   0.3907
+  SM(6) x Female [ROR]           |    0.94      [0.58, 1.52] |   0.7886
+  SM(7) x Female [ROR]           |    1.41      [0.66, 3.00] |   0.3704
+  SM(8) x Female [ROR]           |    0.89      [0.55, 1.45] |   0.6363
+  Joint Wald F-test (sm_grp x sex): F(4, 60)=1.45, p=0.2280
+
+[2023 Q3 Stratified Full (Female) — sad_hopeless]
+  n=6604/9884 (dropped=3280, 33.18%), clusters=75, strata=16, df=59
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    0.97      [0.57, 1.64] |   0.9010
+  SM: 6 (Several/day) vs 1       |    1.49      [0.95, 2.33] |   0.0805
+  SM: 7 (~Once/hr) vs 1          |    1.76      [0.95, 3.26] |   0.0708
+  SM: 8 (>Once/hr) vs 1          |    1.59      [1.00, 2.54] |   0.0520
+  Joint Wald F-test (sm_grp, Female): F(4, 59)=6.30, p=0.0003
+
+[2023 Q3 Stratified Full (Male) — sad_hopeless]
+  n=6747/10061 (dropped=3314, 32.94%), clusters=76, strata=16, df=60
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.20      [0.75, 1.91] |   0.4331
+  SM: 6 (Several/day) vs 1       |    1.53      [0.95, 2.46] |   0.0788
+  SM: 7 (~Once/hr) vs 1          |    1.20      [0.66, 2.19] |   0.5518
+  SM: 8 (>Once/hr) vs 1          |    1.71      [1.10, 2.66] |   0.0190
+  Joint Wald F-test (sm_grp, Male): F(4, 60)=3.41, p=0.0141
+
+[2023 Q3 Interaction (Full + sm_grp*sex_f) — poor_mental_health 4-5]
+  n=10958/20103 (dropped=9145, 45.49%), clusters=75, strata=16, df=59
+  Term                           |     ROR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM(2-5) x Female [ROR]         |    1.20      [0.59, 2.43] |   0.6016
+  SM(6) x Female [ROR]           |    1.54      [0.75, 3.16] |   0.2329
+  SM(7) x Female [ROR]           |    2.02      [0.76, 5.32] |   0.1534
+  SM(8) x Female [ROR]           |    1.87      [0.93, 3.75] |   0.0759
+  Joint Wald F-test (sm_grp x sex): F(4, 59)=2.03, p=0.1017
+
+[2023 Q3 Stratified Full (Female) — poor_mental_health 4-5]
+  n=5400/9884 (dropped=4484, 45.37%), clusters=74, strata=16, df=58
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.97      [1.00, 3.88] |   0.0514
+  SM: 6 (Several/day) vs 1       |    3.04      [1.35, 6.84] |   0.0081
+  SM: 7 (~Once/hr) vs 1          |    4.42     [1.83, 10.70] |   0.0014
+  SM: 8 (>Once/hr) vs 1          |    3.45      [1.56, 7.62] |   0.0027
+  Joint Wald F-test (sm_grp, Female): F(4, 58)=3.68, p=0.0097
+
+[2023 Q3 Stratified Full (Male) — poor_mental_health 4-5]
+  n=5558/10061 (dropped=4503, 44.76%), clusters=75, strata=16, df=59
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.54      [0.90, 2.63] |   0.1091
+  SM: 6 (Several/day) vs 1       |    1.86      [1.02, 3.39] |   0.0443
+  SM: 7 (~Once/hr) vs 1          |    2.01      [0.94, 4.29] |   0.0696
+  SM: 8 (>Once/hr) vs 1          |    1.75      [0.94, 3.27] |   0.0782
+  Joint Wald F-test (sm_grp, Male): F(4, 59)=1.18, p=0.3297
+
+========================================================================================
+SECTION 4: Q4 — CONTRAST COMPARISON OF PREDICTORS (2023 FULL ADJUSTED MODELS)
+========================================================================================
+Note: ORs of differently coded predictors compare specific category contrasts, not raw variable 'strength'.
+
+--- 2023 Full Adjusted Contrasts: sad_hopeless (n=13351, clusters=76, strata=16, df=60) ---
+  Factor / Contrast                  |     OR         95% t-CI |    p (t)
+  ------------------------------------------------------------------------
+  Cyberbullied: Yes vs No            |   4.52 [3.53, 5.78] |  <0.0001
+  Sleep: <=4h vs 8h                  |   3.93 [3.07, 5.05] |  <0.0001
+  Sleep: 5h vs 8h                    |   3.37 [2.74, 4.14] |  <0.0001
+  Sleep: 6h vs 8h                    |   2.08 [1.74, 2.48] |  <0.0001
+  Social media: 8 (>Once/hr) vs 1    |   1.65 [1.11, 2.44] |   0.0132
+  Social media: 7 (~Once/hr) vs 1    |   1.46 [0.91, 2.35] |   0.1165
+  Social media: 6 (Several/day) vs 1 |   1.52 [1.02, 2.26] |   0.0398
+  Sex: Female vs Male (context)      |   2.53 [2.22, 2.88] |  <0.0001
+
+  Formal linear Wald contrasts (ratio of ORs, t-based with df=G-H):
+  beta_cyberbullied - beta_SM8        : ratio=2.74 [1.60, 4.70], t(60)=3.73, p=0.0004
+  beta_sleep<=4h   - beta_SM8         : ratio=2.39 [1.50, 3.80], t(60)=3.74, p=0.0004
+
+  Block Wald F-tests (Full model, F(q, G-H)):
+    sleep (6 levels vs 8h)    : F(6, 60)=  44.97, p=<0.0001
+    cyberbullied (Yes vs No)  : F(1, 60)= 149.64, p=<0.0001
+    sex (Female vs Male)      : F(1, 60)= 201.89, p=<0.0001
+    active_days (per +1 day)  : F(1, 60)=  30.48, p=<0.0001
+    sm_grp (4 levels vs 1)    : F(4, 60)=   4.47, p=0.0032
+    grade (4 levels vs 9th)   : F(4, 60)=   0.94, p=0.4499
+
+--- 2023 Full Adjusted Contrasts: poor_mental_health 4-5 (n=10958, clusters=75, strata=16, df=59) ---
+  Factor / Contrast                  |     OR         95% t-CI |    p (t)
+  ------------------------------------------------------------------------
+  Cyberbullied: Yes vs No            |   2.32 [1.76, 3.05] |  <0.0001
+  Sleep: <=4h vs 8h                  |   4.40 [3.26, 5.95] |  <0.0001
+  Sleep: 5h vs 8h                    |   2.63 [2.11, 3.28] |  <0.0001
+  Sleep: 6h vs 8h                    |   2.02 [1.63, 2.50] |  <0.0001
+  Social media: 8 (>Once/hr) vs 1    |   2.46 [1.33, 4.55] |   0.0049
+  Social media: 7 (~Once/hr) vs 1    |   2.99 [1.58, 5.66] |   0.0011
+  Social media: 6 (Several/day) vs 1 |   2.34 [1.28, 4.28] |   0.0067
+  Sex: Female vs Male (context)      |   2.49 [2.13, 2.91] |  <0.0001
+
+  Formal linear Wald contrasts (ratio of ORs, t-based with df=G-H):
+  beta_cyberbullied - beta_SM8        : ratio=0.94 [0.41, 2.14], t(59)=-0.15, p=0.8840
+  beta_sleep<=4h   - beta_SM8         : ratio=1.79 [0.89, 3.60], t(59)=1.66, p=0.1013
+
+  Block Wald F-tests (Full model, F(q, G-H)):
+    sleep (6 levels vs 8h)    : F(6, 59)=  32.15, p=<0.0001
+    cyberbullied (Yes vs No)  : F(1, 59)=  36.78, p=<0.0001
+    sex (Female vs Male)      : F(1, 59)= 135.22, p=<0.0001
+    active_days (per +1 day)  : F(1, 59)=   0.66, p=0.4199
+    sm_grp (4 levels vs 1)    : F(4, 59)=   3.20, p=0.0190
+    grade (4 levels vs 9th)   : F(4, 59)=   1.53, p=0.2041
+
+========================================================================================
+SECTION 5: Q5 — 2025 REPLICATION CHECK (SAME FULL ADJUSTED MODEL)
+========================================================================================
+
+[2025 Q5 Full Adjusted — sad_hopeless (MAIN outcome)]
+  n=8071/10710 (dropped=2639, 24.64%), clusters=49, strata=14, df=35
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.14      [0.77, 1.71] |   0.4992
+  SM: 6 (Several/day) vs 1       |    1.31      [0.93, 1.85] |   0.1222
+  SM: 7 (~Once/hr) vs 1          |    1.32      [0.85, 2.04] |   0.2108
+  SM: 8 (>Once/hr) vs 1          |    1.64      [1.10, 2.44] |   0.0156
+  Sleep: <=4h vs 8h              |    3.20      [2.30, 4.45] |  <0.0001
+  Sleep: 5h vs 8h                |    2.30      [1.84, 2.87] |  <0.0001
+  Sleep: 6h vs 8h                |    1.90      [1.51, 2.38] |  <0.0001
+  Sleep: 7h vs 8h                |    1.08      [0.84, 1.38] |   0.5463
+  Sleep: 9h vs 8h                |    0.71      [0.44, 1.16] |   0.1709
+  Sleep: >=10h vs 8h             |    0.65      [0.31, 1.34] |   0.2340
+  Grade: 10th vs 9th             |    1.04      [0.83, 1.30] |   0.7421
+  Grade: 11th vs 9th             |    0.95      [0.75, 1.20] |   0.6427
+  Grade: 12th vs 9th             |    0.87      [0.72, 1.06] |   0.1582
+  Grade: Other/Ungraded vs 9th   |    0.69      [0.13, 3.60] |   0.6512
+  Sex: Female vs Male            |    2.10      [1.77, 2.50] |  <0.0001
+  Cyberbullied: Yes vs No        |    3.60      [3.05, 4.24] |  <0.0001
+  Active days: per +1 day/wk     |    0.92      [0.89, 0.94] |  <0.0001
+  Joint Wald F-test (sm_grp, 2025): F(4, 35)=4.02, p=0.0087
+
+  Side-by-side 2023 vs 2025 Adjusted ORs (sad_hopeless, 95% t-CI):
+  Term                           |    2023 OR (95% t-CI) |    2025 OR (95% t-CI)
+  -------------------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |     1.10 [0.73, 1.63] |     1.14 [0.77, 1.71]
+  SM: 6 (Several/day) vs 1       |     1.52 [1.02, 2.26] |     1.31 [0.93, 1.85]
+  SM: 7 (~Once/hr) vs 1          |     1.46 [0.91, 2.35] |     1.32 [0.85, 2.04]
+  SM: 8 (>Once/hr) vs 1          |     1.65 [1.11, 2.44] |     1.64 [1.10, 2.44]
+  Sleep: <=4h vs 8h              |     3.93 [3.07, 5.05] |     3.20 [2.30, 4.45]
+  Sleep: 5h vs 8h                |     3.37 [2.74, 4.14] |     2.30 [1.84, 2.87]
+  Sleep: 6h vs 8h                |     2.08 [1.74, 2.48] |     1.90 [1.51, 2.38]
+  Sleep: 7h vs 8h                |     1.42 [1.15, 1.75] |     1.08 [0.84, 1.38]
+  Sleep: 9h vs 8h                |     1.00 [0.70, 1.41] |     0.71 [0.44, 1.16]
+  Sleep: >=10h vs 8h             |     1.42 [0.86, 2.33] |     0.65 [0.31, 1.34]
+  Cyberbullied: Yes vs No        |     4.52 [3.53, 5.78] |     3.60 [3.05, 4.24]
+  Sex: Female vs Male            |     2.53 [2.22, 2.88] |     2.10 [1.77, 2.50]
+  Active days: per +1 day/wk     |     0.93 [0.91, 0.96] |     0.92 [0.89, 0.94]
+  2025 Q3 interaction check (sm_grp x sex): joint Wald F(4, 35)=0.66, p=0.6252; SM(8)xFemale ROR=1.36 [0.67, 2.78], p=0.3861
+
+[2025 Q5 Full Adjusted — poor_mental_health 4-5 (SECOND outcome)]
+  n=7235/10710 (dropped=3475, 32.45%), clusters=48, strata=14, df=34
+  Term                           |      OR          95% t-CI |    p (t)
+  ---------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |    1.08      [0.68, 1.70] |   0.7325
+  SM: 6 (Several/day) vs 1       |    1.19      [0.80, 1.78] |   0.3782
+  SM: 7 (~Once/hr) vs 1          |    1.44      [0.95, 2.17] |   0.0818
+  SM: 8 (>Once/hr) vs 1          |    1.34      [0.94, 1.91] |   0.1011
+  Sleep: <=4h vs 8h              |    4.47      [3.06, 6.53] |  <0.0001
+  Sleep: 5h vs 8h                |    2.81      [1.99, 3.97] |  <0.0001
+  Sleep: 6h vs 8h                |    2.34      [1.77, 3.11] |  <0.0001
+  Sleep: 7h vs 8h                |    1.37      [1.04, 1.79] |   0.0248
+  Sleep: 9h vs 8h                |    0.89      [0.55, 1.46] |   0.6465
+  Sleep: >=10h vs 8h             |    0.95      [0.49, 1.86] |   0.8873
+  Grade: 10th vs 9th             |    1.13      [0.89, 1.44] |   0.3022
+  Grade: 11th vs 9th             |    1.09      [0.88, 1.34] |   0.4151
+  Grade: 12th vs 9th             |    0.85      [0.70, 1.03] |   0.0872
+  Grade: Other/Ungraded vs 9th   |    0.41      [0.08, 2.05] |   0.2662
+  Sex: Female vs Male            |    2.13      [1.75, 2.60] |  <0.0001
+  Cyberbullied: Yes vs No        |    2.31      [1.82, 2.93] |  <0.0001
+  Active days: per +1 day/wk     |    0.95      [0.92, 0.98] |   0.0021
+  Joint Wald F-test (sm_grp, 2025): F(4, 34)=2.77, p=0.0429
+
+  Side-by-side 2023 vs 2025 Adjusted ORs (pmh_high, 95% t-CI):
+  Term                           |    2023 OR (95% t-CI) |    2025 OR (95% t-CI)
+  -------------------------------------------------------------------------------
+  SM: 2-5 vs 1 (Do not use)      |     1.72 [1.05, 2.83] |     1.08 [0.68, 1.70]
+  SM: 6 (Several/day) vs 1       |     2.34 [1.28, 4.28] |     1.19 [0.80, 1.78]
+  SM: 7 (~Once/hr) vs 1          |     2.99 [1.58, 5.66] |     1.44 [0.95, 2.17]
+  SM: 8 (>Once/hr) vs 1          |     2.46 [1.33, 4.55] |     1.34 [0.94, 1.91]
+  Sleep: <=4h vs 8h              |     4.40 [3.26, 5.95] |     4.47 [3.06, 6.53]
+  Sleep: 5h vs 8h                |     2.63 [2.11, 3.28] |     2.81 [1.99, 3.97]
+  Sleep: 6h vs 8h                |     2.02 [1.63, 2.50] |     2.34 [1.77, 3.11]
+  Sleep: 7h vs 8h                |     1.26 [1.04, 1.53] |     1.37 [1.04, 1.79]
+  Sleep: 9h vs 8h                |     0.89 [0.53, 1.52] |     0.89 [0.55, 1.46]
+  Sleep: >=10h vs 8h             |     1.96 [1.09, 3.51] |     0.95 [0.49, 1.86]
+  Cyberbullied: Yes vs No        |     2.32 [1.76, 3.05] |     2.31 [1.82, 2.93]
+  Sex: Female vs Male            |     2.49 [2.13, 2.91] |     2.13 [1.75, 2.60]
+  Active days: per +1 day/wk     |     0.99 [0.95, 1.02] |     0.95 [0.92, 0.98]
+  2025 Q3 interaction check (sm_grp x sex): joint Wald F(4, 34)=0.89, p=0.4798; SM(8)xFemale ROR=0.90 [0.39, 2.11], p=0.8039
+
+========================================================================================
+SECTION 6 (SECONDARY): PREDICTIVE BASELINE (2023 sad_hopeless, GroupShuffleSplit)
+========================================================================================
+  Complete cases: n=13351/20103 (dropped=6752, 33.59%), clusters=76
+  GroupShuffleSplit 80/20 by (year, STRATUM, PSU) (random_state=42): train n=9306 (60 clusters), test n=4045 (16 clusters)
+  Test metrics (unweighted): base_rate=0.3854, ROC-AUC=0.7321, PR-AUC=0.6430
+  Test metrics (weighted)  : base_rate=0.3968, ROC-AUC=0.7347, PR-AUC=0.6577
+
+========================================================================================
+FIGURES SAVED
+========================================================================================
+  outputs\figures\07_2023_adjusted_ors_forest.png
+  outputs\figures\08_2023_vs_2025_or_comparison.png

@@ -1,0 +1,6 @@
+year outcome      model_n  n_L1 events wPrev%  row%    w%  Kish_n
+2023 sad_hopeless   13351   868    282   32.7   6.5   7.1     393
+2023 pmh_high       10958   715    149   15.6   6.5   7.2     361
+2025 sad_hopeless    8071   473    122   23.6   5.9   6.7     270
+2025 pmh_high        7235   414     68   16.4   5.7   6.7     262
+asserts OK

@@ -81,14 +81,7 @@ N_INNER_SPLITS = 3
 PERM_REPEATS = 30
 
 # Six original features (shared entry point across all linear and tree pipelines)
-BASE_FEATURES = [
-    "social_media",
-    "sex_f",
-    "sleep",
-    "cyberbullied",
-    "grade",
-    "active_days",
-]
+from data_loader import BASE_FEATURES  # noqa: E402
 
 FEATURE_LABELS = {
     "social_media": "Social media",
