@@ -353,7 +353,7 @@ python src/adjusted_subgroups.py
 
 # ответ на рецензии
 python src/review_main.py
-python src/review_robust.py      # около 4 минут
+python src/review_robust.py      # около 18 минут
 python src/review_extra.py
 python src/review_refgroup.py > outputs/review_refgroup_out.txt
 python src/r_primary/before_after.py   # таблица интервалов до (statsmodels) / после (R)
