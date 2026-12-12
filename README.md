@@ -333,35 +333,37 @@ p-значения из statsmodels: t-распределение с df = G − 
 ```bash
 pip install -r requirements.txt   # точные версии; scikit-learn >= 1.8 обязателен
 
-python outputs/eda.py                # сначала: создаёт outputs/data/yrbs_2023_2025.csv
-python outputs/analysis.py
-python outputs/extra_tests.py
-python outputs/temporal.py
-python outputs/robustness.py
-python outputs/model_compare.py
-python outputs/model_compare_extra.py
-python outputs/feature_expansion.py
-python outputs/adjusted_subgroups.py
+# пути считаются от корня проекта, запускать можно из любой папки
+python src/eda.py                # сначала: создаёт outputs/data/yrbs_2023_2025.csv
+python src/analysis.py
+python src/extra_tests.py
+python src/temporal.py
+python src/robustness.py
+python src/model_compare.py
+python src/model_compare_extra.py
+python src/feature_expansion.py
+python src/adjusted_subgroups.py
 
 # ответ на рецензии
-python outputs/review_main.py
-python outputs/review_robust.py      # около 4 минут
-python outputs/review_extra.py
+python src/review_main.py
+python src/review_robust.py      # около 4 минут
+python src/review_extra.py
+python src/review_refgroup.py > outputs/review_refgroup_out.txt
 
 # проверки
 sha256sum -c SHA256SUMS                    # исходные данные не изменены
-python outputs/check_doc_numbers.py        # числа в README / report.md / report.html согласованы
+python src/check_doc_numbers.py        # числа в README / report.md / report.html согласованы
 pytest -q                                  # тесты: гармонизация, хеши, самопроверка сверки чисел
 
-# HTML-отчёт собирается скриптом (текст правится в report_src.html)
-python outputs/analysis.py > outputs/html_build/analysis_stdout.txt
-python outputs/html_build/build_html.py . outputs/html_build/analysis_stdout.txt \n    outputs/html_build/page.css outputs/html_build/page.js outputs/html_build/report_src.html
+# HTML-отчёт собирается скриптом (текст правится в src/html_build/report_src.html)
+python src/analysis.py > outputs/html_build/analysis_stdout.txt   # необязательно: без этого файла build_html.py запустит analysis.py сам
+python src/html_build/build_html.py
 
 # сверка с R (нужен пакет survey)
-python outputs/r_check/export_statsmodels.py
-Rscript outputs/r_check/svyglm_check.R
-python outputs/r_check/export_statsmodels_2025.py   # сверка для 2025
-Rscript outputs/r_check/svyglm_check_2025.R
+python src/r_check/export_statsmodels.py
+Rscript src/r_check/svyglm_check.R
+python src/r_check/export_statsmodels_2025.py   # сверка для 2025
+Rscript src/r_check/svyglm_check_2025.R
 ```
 
 Все графики сохраняются в `outputs/figures/`.
@@ -372,14 +374,19 @@ Rscript outputs/r_check/svyglm_check_2025.R
 ├── XXH2023_YRBS_Data.dat, XXH2025_YRBS_Data.dat   данные CDC
 ├── 2023XXH-*.sas, 2025XXH-*.sas                    SAS-программы CDC (позиции и метки)
 ├── SHA256SUMS                                      контрольные суммы исходных файлов
-└── outputs/
+├── src/                            код
+│   ├── eda.py, data_loader.py      чтение .dat и общий загрузчик данных
+│   ├── *.py                        скрипты этапов (в т.ч. review_main.py, review_robust.py, review_extra.py)
+│   ├── check_doc_numbers.py        сверка чисел между документами
+│   ├── r_check/                    сверка с R: экспорт из statsmodels и svyglm_check*.R
+│   └── html_build/                 сборка report.html (build_html.py, шаблон, CSS, JS)
+├── tests/                          pytest
+└── outputs/                        только результаты
     ├── report.md, report.html      итоговый отчёт
     ├── literature_comparison.md    сравнение с литературой
-    ├── data_loader.py              общий загрузчик данных
-    ├── check_doc_numbers.py        сверка чисел между документами
-    ├── *.py                        скрипты этапов (в т.ч. review_main.py, review_robust.py, review_extra.py)
-    ├── *_report.md, eda_findings.md отчёты этапов (в т.ч. review_main_report.md, review_robust_report.md, review_extra_report.md)
-    ├── r_check/                    сверка с R (в т.ч. svyglm_check_2025.R)
+    ├── *_report.md, *_out.txt, eda_findings.md отчёты этапов (в т.ч. review_main_report.md, review_robust_report.md, review_extra_report.md)
+    ├── r_check/                    CSV из statsmodels и вывод R
+    ├── html_build/                 analysis_stdout.txt (вход для сборки HTML)
     ├── figures/                    графики 01–14
     └── data/                       подготовленный CSV
 ```
