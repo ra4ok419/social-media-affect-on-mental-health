@@ -350,6 +350,34 @@ def weighted_prevalence(
     return n_unw, unw_pct, w_pct
 
 
+def design_ci_pct(
+    wave_df: pd.DataFrame, domain: pd.Series, indicator: pd.Series
+) -> tuple[float, float, float, float]:
+    """Weighted domain % with stratified-cluster Taylor SE and 95% t-CI, clipped to [0, 100].
+
+    Ratio-estimator linearisation over the whole wave (out-of-domain rows score 0):
+    z_i = w_i*d_i*(y_i - p)/W_d summed within (STRATUM, PSU), centred within stratum,
+    V = sum_h n_h/(n_h-1) sum (z_hi - zbar_h)^2; single-PSU strata contribute 0; df = #PSU - #strata.
+    Returns (pct, se_pct, lo_pct, hi_pct).
+    """
+    ok = wave_df["WEIGHT"].notna() & (wave_df["WEIGHT"] > 0)
+    wd = wave_df.loc[ok]
+    d = (domain.loc[wd.index] & indicator.loc[wd.index].notna()).to_numpy()
+    w = wd["WEIGHT"].to_numpy(dtype=float) * d
+    y = indicator.loc[wd.index].fillna(0).to_numpy(dtype=float)
+    W = w.sum()
+    p = float(np.sum(w * y) / W)
+    z = pd.Series(w * (y - p) / W, index=wd.index)
+    tot = z.groupby([wd["STRATUM"], wd["PSU"]]).sum()
+    by_h = tot.groupby(level=0)
+    n_h = by_h.transform("size")
+    dev2 = (tot - by_h.transform("mean")) ** 2
+    var = float((n_h / (n_h - 1)).where(n_h > 1, 0.0).mul(dev2).sum())
+    se = np.sqrt(var)
+    t = stats.t.ppf(0.975, len(tot) - tot.index.get_level_values(0).nunique())
+    return p * 100, se * 100, max(0.0, p - t * se) * 100, min(1.0, p + t * se) * 100
+
+
 def print_prevalence_table(
     df: pd.DataFrame,
     group_col: str,
@@ -627,6 +655,7 @@ def make_figures(
     # Figure 1: Sad/hopeless and Poor mental health by social media (2023 vs 2025)
     # -------------------------------------------------------------------------
     fig, axes = plt.subplots(1, 2, figsize=(14.4, 6.2), sharey=False)
+    fig1_ci_ranges: list[tuple[str, str, float, float]] = []
 
     for ax, metric_w, metric_u, n_col, ylabel, title in [
         (
@@ -689,6 +718,28 @@ def make_figures(
                 label=f"{yr} (unweighted)",
                 zorder=2,
             )
+            # 95% design-based CIs (R1-15); x offset keeps the two waves' bars apart
+            wave_df = df[df["year"] == int(yr)]
+            ind = (
+                wave_df["sad_hopeless"]
+                if metric_w == "sad_wgt"
+                else (wave_df["poor_mental_health"] >= 4).where(wave_df["poor_mental_health"].notna())
+            )
+            ci = np.array([design_ci_pct(wave_df, wave_df["social_media"] == c, ind) for c in x_vals])
+            assert np.all(ci[:, 1] >= 0) and np.allclose(ci[:, 0], y_vals), "CI point != plotted share"
+            half = (ci[:, 3] - ci[:, 2]) / 2
+            fig1_ci_ranges.append((yr, metric_w, half.min(), half.max()))
+            ax.errorbar(
+                x_vals + (-0.06 if yr == "2023" else 0.06),
+                y_vals,
+                yerr=[y_vals - ci[:, 2], ci[:, 3] - y_vals],
+                fmt="none",
+                ecolor=col,
+                elinewidth=1.1,
+                capsize=2.5,
+                alpha=0.75,
+                zorder=4,
+            )
             n_rows.append((f"{yr} n", col, n_vals.tolist()))
         ax.set_title(title)
         ax.set_xlabel("Social Media Frequency", labelpad=50)
@@ -730,7 +781,7 @@ def make_figures(
                 )
 
     fig.suptitle(
-        "Mental Health Outcomes Across Social Media Frequency Levels (YRBS 2023 vs 2025; Point Estimates)",
+        "Mental Health Outcomes Across Social Media Frequency Levels (YRBS 2023 vs 2025; Weighted, 95% CI)",
         fontsize=12.5,
         fontweight="bold",
         y=0.985,
@@ -738,6 +789,8 @@ def make_figures(
     fig.text(
         0.5,
         0.012,
+        "Error bars: 95% CI for weighted shares accounting for PSU clustering "
+        "(stratified Taylor linearisation, t with df = #PSU - #strata per wave). "
         "Unweighted cell n shown below x-axis; hollow marker: n < 100.",
         ha="center",
         va="bottom",
@@ -746,6 +799,9 @@ def make_figures(
         style="italic",
     )
     fig.tight_layout(rect=[0.03, 0.05, 1, 0.94])
+    print("\n=== Figure 1: 95% design-based CI half-widths (percentage points) ===")
+    for yr, m, lo_hw, hi_hw in fig1_ci_ranges:
+        print(f"  {yr} {m}: {lo_hw:.2f} - {hi_hw:.2f}")
     p1 = FIG_OUT_DIR / "01_mental_health_by_social_media_wave.png"
     fig.savefig(p1, dpi=150)
     plt.close(fig)
