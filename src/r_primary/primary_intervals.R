@@ -166,7 +166,7 @@ for (wave in c(2023, 2025)) {
       covs <- if (st == "own") COV$project else COV[[st]]
       rows <- if (st == "own") NULL else common
       fit_model(d, des_wave, wave, out, covs, "sm", paste0("set_", st), rows, std = list(sm8v1 = STD_FULL$sm8v1))
-      fit_model(d, des_wave, wave, out, covs, "hi", paste0("set_", st), rows, std = list(hi = list("sm_hi", 0, 1)))
+      fit_model(d, des_wave, wave, out, covs, "hi", paste0("set_", st, "_hi"), rows, std = list(hi = list("sm_hi", 0, 1)))
     }
   }
   # (f) weighted outcome shares by 8 social-media levels; Korn-Graubard ("beta") CIs, df = degf(domain)

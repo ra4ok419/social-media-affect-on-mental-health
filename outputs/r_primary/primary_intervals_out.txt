@@ -1,0 +1,36 @@
+R R version 4.6.2 (2026-10-29 ucrt) | survey 4.5 | lonely.psu = 'adjust'
+
+[2023] n=20103 strata=16 PSU=89 degf(full wave)=73
+
+[2025] n=10710 strata=14 PSU=55 degf(full wave)=41
+wrote outputs/r_primary/coefs.csv (1108 rows)
+wrote outputs/r_primary/blocks.csv (376 rows)
+wrote outputs/r_primary/standardized.csv (128 rows)
+wrote outputs/r_primary/contrasts.csv (8 rows)
+wrote outputs/r_primary/shares_fig01.csv (32 rows)
+
+Key results (primary df = degf(domain) = G - H; t-based):
+2023 sad_hopeless full: OR 8v1 1.65 [1.12, 2.42] p=0.0117 | df.residual: [1.12, 2.43] p=0.0127 (df 60 / 43)
+2023 pmh_high full: OR 8v1 2.46 [1.31, 4.61] p=0.0058 | df.residual: [1.30, 4.64] p=0.0065 (df 59 / 42)
+2025 sad_hopeless full: OR 8v1 1.64 [1.14, 2.36] p=0.0088 | df.residual: [1.13, 2.39] p=0.0125 (df 35 / 18)
+2025 pmh_high full: OR 8v1 1.34 [0.93, 1.93] p=0.1092 | df.residual: [0.92, 1.95] p=0.1183 (df 34 / 17)
+2023 sad_hopeless full: block sm_grp F(4,60)=5.62 p=0.0007 | p(df.residual)=0.0010
+2023 pmh_high full: block sm_grp F(4,59)=2.96 p=0.0269 | p(df.residual)=0.0305
+2025 sad_hopeless full: block sm_grp F(4,35)=4.76 p=0.0036 | p(df.residual)=0.0085
+2025 pmh_high full: block sm_grp F(4,34)=2.77 p=0.0428 | p(df.residual)=0.0611
+2023 sad_hopeless full: sm8v1 RD P0=33.68 P1=43.36 9.68 [2.45, 16.92] (lin) delta [2.47, 16.90]
+2023 sad_hopeless full: sm8v1 PR P0=33.68 P1=43.36 1.29 [1.04, 1.59] (lin) delta [1.04, 1.59]
+2023 sad_hopeless cdc: hi RD P0=34.82 P1=42.25 7.43 [3.78, 11.09] (lin) delta [3.79, 11.07]
+2023 sad_hopeless cdc: hi PR P0=34.82 P1=42.25 1.21 [1.09, 1.35] (lin) delta [1.09, 1.35]
+2023 pmh_high full: sm8v1 RD P0=16.33 P1=30.42 14.09 [5.72, 22.45] (lin) delta [5.90, 22.28]
+2023 pmh_high full: sm8v1 PR P0=16.33 P1=30.42 1.86 [1.15, 3.02] (lin) delta [1.14, 3.04]
+2023 pmh_high cdc: hi RD P0=21.63 P1=30.26 8.62 [2.73, 14.52] (lin) delta [2.84, 14.41]
+2023 pmh_high cdc: hi PR P0=21.63 P1=30.26 1.40 [1.07, 1.82] (lin) delta [1.07, 1.83]
+2025 sad_hopeless full: sm8v1 RD P0=27.78 P1=37.11 9.32 [2.89, 15.76] (lin) delta [2.89, 15.75]
+2025 sad_hopeless full: sm8v1 PR P0=27.78 P1=37.11 1.34 [1.07, 1.66] (lin) delta [1.07, 1.66]
+2025 sad_hopeless cdc: hi RD P0=29.40 P1=34.24 4.85 [1.72, 7.97] (lin) delta [1.72, 7.97]
+2025 sad_hopeless cdc: hi PR P0=29.40 P1=34.24 1.16 [1.05, 1.29] (lin) delta [1.05, 1.29]
+2025 pmh_high full: sm8v1 RD P0=19.69 P1=24.22 4.52 [-0.67, 9.72] (lin) delta [-0.70, 9.75]
+2025 pmh_high full: sm8v1 PR P0=19.69 P1=24.22 1.23 [0.94, 1.60] (lin) delta [0.94, 1.60]
+2025 pmh_high cdc: hi RD P0=20.45 P1=23.29 2.84 [0.22, 5.46] (lin) delta [0.21, 5.47]
+2025 pmh_high cdc: hi PR P0=20.45 P1=23.29 1.14 [1.00, 1.29] (lin) delta [1.00, 1.29]
