@@ -118,7 +118,16 @@ for key, hdr in [('sad_hopeless', 'Side-by-side 2023 vs 2025 Adjusted ORs (sad_h
         assert m, ln
         rows.append([TERM_RU[m.group(1)]] + [float(x) for x in m.groups()[1:]])
     forest[key] = rows
-assert forest['sad_hopeless'][3][1:4] == [1.65, 1.11, 2.44] and forest['pmh_high'][3][4] == 1.34
+# intervals come from R survey (outputs/r_primary/coefs.csv); the analysis.py stdout parse above is only a cross-check
+co = pd.read_csv(ROOT / 'outputs' / 'r_primary' / 'coefs.csv')
+co = co[co.model == 'full'].set_index(['outcome', 'wave', 'term'])
+SMT, SLT = "C(sm_grp, Treatment('1'))[T.%s]", 'C(sleep, Treatment(5.0))[T.%d.0]'
+FOREST_TERMS = [SMT % k for k in ('2-5', '6', '7', '8')] + [SLT % k for k in (1, 2, 3, 4, 6, 7)] + ['cyberbullied', 'sex_f', 'active_d']
+for key in forest:
+    r_rows = [[lab] + [round(float(co.loc[(key, y, t), c]), 2) for y in (2023, 2025) for c in ('OR', 'lo', 'hi')]
+              for lab, t in zip([r[0] for r in forest[key]], FOREST_TERMS)]
+    assert r_rows == forest[key], (key, r_rows, forest[key])  # analysis.py stdout already prints the R intervals
+    forest[key] = r_rows
 
 # ---- numbers from the reviewed stage reports (copied verbatim from outputs/report.md) ----
 static = {
@@ -195,7 +204,7 @@ eda = sections['eda'] + fig('c_eda', 'Доля учеников с исходо�
         '<div class="ctl">' + seg('sp_y', [('2023', '2023'), ('2025', '2025')]) + '</div>')
 
 model = sections['model'] + fig('c_forest', 'Отношения шансов с поправками: 2023 против 2025',
-    'Точка — ОШ, линия — 95% ДИ (t, df = кластеры − страты). Шкала логарифмическая, 1 — нет связи. Опорные группы: «не пользуюсь», сон 8 ч, юноши, нет кибербуллинга. Класс в модели есть, на графике не показан.',
+    'Точка — ОШ, линия — 95% ДИ из R survey (линеаризация Тейлора, t, df = кластеры PSU − страты). Шкала логарифмическая, 1 — нет связи. Опорные группы: «не пользуюсь», сон 8 ч, юноши, нет кибербуллинга. Класс в модели есть, на графике не показан.',
     '<div class="ctl">' + OUT2.format(g='fo_o') + '</div>')
 
 transfer = re.sub(r'<figure><img src="figures/09[^>]*>.*?</figure>', fig('c_temp', 'Сколько кластеров PSU 2025 года нужно, чтобы исправить калибровку',
