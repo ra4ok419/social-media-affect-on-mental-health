@@ -1,6 +1,6 @@
 """Robustness Checks for the Reviewed 2023 Full Model (CDC YRBS 2023 & 2025).
 
-Reuses reviewed helpers from outputs/analysis.py without modifying it:
+Reuses reviewed helpers from src/analysis.py without modifying it:
   1. Multiple imputation (m = 20, 10 burn-in cycles, 5-cycle thinning between
      draws, seed 42) via statsmodels.imputation.mice.MICEData (predictive mean
      matching) on 2023 clusters where social_media was asked (excluding 10
@@ -17,7 +17,7 @@ Reuses reviewed helpers from outputs/analysis.py without modifying it:
      flag when |dOR| >= 10% or the SM 8 vs 1 contrast flips significance at 0.05.
 
 Run from workspace root:
-    python outputs/robustness.py
+    python src/robustness.py
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ import pandas as pd
 from scipy import stats
 from statsmodels.imputation.mice import MICEData
 
-# Import reviewed helpers from outputs/analysis.py without editing it
+# Import reviewed helpers from src/analysis.py without editing it
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))

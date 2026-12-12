@@ -1,8 +1,11 @@
 # Cross-check 2023 Full models, block tests, and Rao-Scott chi-square against R `survey`
 # Run from workspace root:
-#   Rscript outputs/r_check/svyglm_check.R
+#   Rscript src/r_check/svyglm_check.R
 
 suppressPackageStartupMessages(library(survey))
+# Paths are taken from the repo root: two levels above this script (Rscript --file=), else the working directory
+.file_arg <- sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
+ROOT <- if (length(.file_arg)) normalizePath(file.path(dirname(.file_arg[1]), "..", "..")) else getwd()
 
 options(survey.lonely.psu = "adjust")
 options(width = 160)
@@ -13,8 +16,8 @@ cat("===========================================================================
 cat(sprintf("R version: %s | survey version: %s\n", R.version.string, as.character(packageVersion("survey"))))
 cat(sprintf("options(survey.lonely.psu) = '%s'\n\n", getOption("survey.lonely.psu")))
 
-# 1. Load data and derive exact same columns as outputs/analysis.py
-raw <- read.csv("outputs/data/yrbs_2023_2025.csv", stringsAsFactors = FALSE)
+# 1. Load data and derive exact same columns as src/analysis.py
+raw <- read.csv(file.path(ROOT, "outputs/data/yrbs_2023_2025.csv"), stringsAsFactors = FALSE)
 stopifnot(nrow(raw) == 30813L)
 
 d23 <- raw[raw$year == 2023, , drop = FALSE]
@@ -84,7 +87,7 @@ des_all <- svydesign(ids = ~PSU, strata = ~STRATUM, weights = ~WEIGHT, nest = TR
 cat(sprintf("\n  degf(des_all) = %d\n", degf(des_all)))
 
 # Read statsmodels CSV
-py_all <- read.csv("outputs/r_check/statsmodels_full_2023.csv", stringsAsFactors = FALSE)
+py_all <- read.csv(file.path(ROOT, "outputs/r_check/statsmodels_full_2023.csv"), stringsAsFactors = FALSE)
 
 # Map R term names to exact statsmodels term names
 r_to_py_term <- c(

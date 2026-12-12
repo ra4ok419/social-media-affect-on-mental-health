@@ -1,8 +1,8 @@
 """Check that headline numbers agree across README.md, outputs/report.md and outputs/report.html.
 
 Usage:
-    python outputs/check_doc_numbers.py            # check the real docs, exit 1 on MISSING/CONFLICT
-    python outputs/check_doc_numbers.py --self-test
+    python src/check_doc_numbers.py            # check the real docs, exit 1 on MISSING/CONFLICT
+    python src/check_doc_numbers.py --self-test
 
 Each fact has a canonical value taken from a script output (`src`). A value may hold several
 numbers ("1.65 [1.11, 2.44]"); a doc contains the fact if it has the same numbers in a row,

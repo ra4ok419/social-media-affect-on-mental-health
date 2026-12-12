@@ -2,7 +2,7 @@
 
 Compares three additional model families against the unpenalized logistic regression
 reference (R) using the exact same protocol, folds, sample weights, and metrics as
-outputs/model_compare.py:
+src/model_compare.py:
   R. LR (unpenalized)        — reference (reproduces M1 from model_compare.py)
   X. XGBoost                 — histogram GBDT on 6 ordinal/binary features
   G. LightGBM                — leaf-wise GBDT on 6 ordinal/binary features
@@ -20,7 +20,7 @@ Figure:
   - outputs/figures/12_extra_models.png
 
 Run from workspace root:
-    python outputs/model_compare_extra.py
+    python src/model_compare_extra.py
 """
 
 from __future__ import annotations

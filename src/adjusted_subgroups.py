@@ -10,16 +10,16 @@ Inference study (not prediction) answering two questions:
           never vs ever) on the odds-ratio scale?
 
 Reuses reviewed helpers without modifying existing scripts:
-  - outputs/analysis.py: load_and_prepare, fit_weighted_cluster_logit,
+  - src/analysis.py: load_and_prepare, fit_weighted_cluster_logit,
     wald_block_f_test, linear_contrast_t_test, print_or_table
-  - outputs/data_loader.py: load_aligned_expanded_dataset
+  - src/data_loader.py: load_aligned_expanded_dataset
 
 Deliverables produced by this script:
   - Console output (all numbers for outputs/adjusted_subgroups_report.md)
   - outputs/figures/14_adjusted_subgroups.png
 
 Run from workspace root:
-    python outputs/adjusted_subgroups.py
+    python src/adjusted_subgroups.py
 """
 
 from __future__ import annotations
@@ -86,7 +86,7 @@ FORBIDDEN_COVARIATES = {
     "poor_mental_health",
 }
 
-# Reference M0 values from reviewed outputs/analysis.py (must reproduce exactly)
+# Reference M0 values from reviewed src/analysis.py (must reproduce exactly)
 REF_M0_N = {
     (2023, "sad_hopeless"): 13351,
     (2023, "pmh_high"): 10958,

@@ -1,7 +1,7 @@
 """Predictive Model Comparison for CDC YRBS 2023 (Nested Grouped CV) & 2025 (Temporal Transfer).
 
 Compares seven predictive models on the exact same 6 baseline features and per-outcome
-complete-case samples as outputs/analysis.py (without modifying any existing files):
+complete-case samples as src/analysis.py (without modifying any existing files):
   0. Dummy (weighted prevalence baseline)
   1. LR, unpenalized (C=inf; equivalent to penalty=None in scikit-learn 1.9)
   2. LR with L2 (ridge) + StandardScaler; tuned C in {0.001, 0.01, 0.1, 1, 10}
@@ -29,7 +29,7 @@ Figures:
   - outputs/figures/11_calibration_curves.png
 
 Run from workspace root:
-    python outputs/model_compare.py
+    python src/model_compare.py
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ assert tuple(int(x) for x in sklearn.__version__.split(".")[:2]) >= (1, 8), (
     f"scikit-learn >= 1.8 required (found {sklearn.__version__}): Lasso via l1_ratio=1.0 would silently be L2"
 )
 
-# Import reviewed helper from outputs/analysis.py without modifying it
+# Import reviewed helper from src/analysis.py without modifying it
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -114,7 +114,7 @@ class LinearFeatureDeriver(BaseEstimator, TransformerMixin):
     """Stateless transformer deriving linear-model features from the 6 base features.
 
     Maps social_media (1..8) -> sm_grp ('1', '2-5', '6', '7', '8') and
-    active_days (1..8) -> active_d (0..7) identically to outputs/analysis.py.
+    active_days (1..8) -> active_d (0..7) identically to src/analysis.py.
     Keeping this inside every linear Pipeline ensures identical 6-column inputs
     for all models and consistent permutation importance on the 6 original variables.
     """

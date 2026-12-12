@@ -99,7 +99,7 @@ def print_descriptive_2023(df23: pd.DataFrame) -> None:
     print("=" * 88)
     print("SECTION 1: 2023 DESCRIPTIVE WEIGHTED PREVALENCE BY SOCIAL MEDIA")
     print("=" * 88)
-    print("Note: Weighted % are WEIGHT-weighted point estimates (matching outputs/eda.py).")
+    print("Note: Weighted % are WEIGHT-weighted point estimates (matching src/eda.py).")
 
     # 1A. Full 8 raw levels (exact match check against EDA)
     print("\n--- 1A. 2023 by raw social_media code (1-8) ---")

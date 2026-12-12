@@ -9,7 +9,7 @@ Sleep reference = 8h (code 5, CDC teen minimum & 2023 trough). Per-model complet
 ========================================================================================
 SECTION 1: 2023 DESCRIPTIVE WEIGHTED PREVALENCE BY SOCIAL MEDIA
 ========================================================================================
-Note: Weighted % are WEIGHT-weighted point estimates (matching outputs/eda.py).
+Note: Weighted % are WEIGHT-weighted point estimates (matching src/eda.py).
 
 --- 1A. 2023 by raw social_media code (1-8) ---
   Code Label          |  n_sad Sad_Unw% Sad_Wgt% |  n_pmh PMH_Unw% PMH_Wgt%

@@ -4,18 +4,27 @@ Text of sections is reused from the existing report.html; every static PNG figur
 replaced by a Plotly chart built in the browser from DATA (computed here from the CSV
 and from the stdout of the analysis scripts).
 
-Usage (from repo root; analysis_stdout.txt = stdout of `python outputs/analysis.py`):
-    python outputs/html_build/build_html.py . outputs/html_build/analysis_stdout.txt \n        outputs/html_build/page.css outputs/html_build/page.js outputs/html_build/report_src.html
-Text edits go into report_src.html; the generated page is outputs/report.html.
+Usage (any working directory; all paths are taken from the repo root):
+    python src/html_build/build_html.py
+If outputs/html_build/analysis_stdout.txt is missing, it is created by running src/analysis.py.
+Inputs: outputs/data/yrbs_2023_2025.csv, outputs/html_build/analysis_stdout.txt and
+src/html_build/{page.css,page.js,report_src.html}. Text edits go into report_src.html;
+the generated page is outputs/report.html.
 """
-import io, json, re, sys
+import io, json, os, re, subprocess, sys
 from pathlib import Path
 import plotly
 import numpy as np, pandas as pd
 
-ROOT = sys.argv[1]
-AN_OUT = sys.argv[2]
-OLD = io.open(sys.argv[5], encoding='utf-8').read()  # pre-rebuild page with the reviewed text
+ROOT = Path(__file__).resolve().parents[2]
+HERE = ROOT / 'src' / 'html_build'
+AN_OUT = ROOT / 'outputs' / 'html_build' / 'analysis_stdout.txt'
+if not AN_OUT.exists():  # generated input: rerun the analysis once and keep its stdout
+    AN_OUT.parent.mkdir(parents=True, exist_ok=True)
+    out = subprocess.run([sys.executable, str(ROOT / 'src' / 'analysis.py')], check=True, capture_output=True,
+                         env={**os.environ, 'PYTHONIOENCODING': 'utf-8'}).stdout
+    AN_OUT.write_bytes(out)
+OLD = io.open(HERE / 'report_src.html', encoding='utf-8').read()  # pre-rebuild page with the reviewed text
 d = pd.read_csv(f'{ROOT}/outputs/data/yrbs_2023_2025.csv')
 d['pmh_high'] = np.where(d.poor_mental_health.isna(), np.nan, (d.poor_mental_health >= 4).astype(float))
 d['sm5'] = d.social_media.map(lambda v: np.nan if pd.isna(v) else 1 if v == 1 else 2 if v <= 5 else v - 3)  # 1,2(2-5),3,4,5
@@ -243,8 +252,8 @@ bullets = re.search(r'(<ul>.*?</ul>)', sections['summary'], re.S).group(1)
 body = ''.join(f'<section id="{sid}"><h2>{H2[sid]}</h2>\n{html}\n</section>\n' for sid, _, html in ORDER)
 toc = ''.join(f'<a href="#{sid}">{t}</a>' for sid, t, _ in [('top', 'Главное', '')] + ORDER)
 
-CSS = io.open(sys.argv[3], encoding='utf-8').read()
-JS = io.open(sys.argv[4], encoding='utf-8').read()
+CSS = io.open(HERE / 'page.css', encoding='utf-8').read()
+JS = io.open(HERE / 'page.js', encoding='utf-8').read()
 # Inline plotly.js from the installed python package so the page works offline (no CDN)
 PLOTLY_JS = (Path(plotly.__file__).parent / 'package_data' / 'plotly.min.js').read_text(encoding='utf-8')
 page = f'''<!DOCTYPE html>
@@ -270,7 +279,7 @@ page = f'''<!DOCTYPE html>
 <h2 class="sub">Главное</h2>
 {bullets}
 {body}
-<footer>Данные: CDC YRBS 2023 и 2025, Public Domain. Код и отчёты этапов: папка <code>outputs/</code>. Графики интерактивные (Plotly): наведение показывает значения, двойной клик сбрасывает масштаб.</footer>
+<footer>Данные: CDC YRBS 2023 и 2025, Public Domain. Код: папка <code>src/</code>, отчёты этапов: папка <code>outputs/</code>. Графики интерактивные (Plotly): наведение показывает значения, двойной клик сбрасывает масштаб.</footer>
 </main>
 </div>
 <script>const DATA = {json.dumps(DATA, ensure_ascii=False, separators=(',', ':'))};</script>

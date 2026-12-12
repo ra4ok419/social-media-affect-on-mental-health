@@ -1,13 +1,16 @@
 # Cross-check 2025 Full models and sm_grp block Wald test against R `survey`.
-# Run from repo root: Rscript outputs/r_check/svyglm_check_2025.R
-# Needs outputs/r_check/statsmodels_full_2025.csv (python outputs/r_check/export_statsmodels_2025.py)
+# Run from repo root: Rscript src/r_check/svyglm_check_2025.R
+# Needs outputs/r_check/statsmodels_full_2025.csv (python src/r_check/export_statsmodels_2025.py)
 suppressPackageStartupMessages(library(survey))
+# Paths are taken from the repo root: two levels above this script (Rscript --file=), else the working directory
+.file_arg <- sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
+ROOT <- if (length(.file_arg)) normalizePath(file.path(dirname(.file_arg[1]), "..", "..")) else getwd()
 options(survey.lonely.psu = "adjust", width = 160)
 cat(sprintf("R %s | survey %s | lonely.psu = '%s'\n", R.version.string, as.character(packageVersion("survey")), getOption("survey.lonely.psu")))
 cat("Variance: Taylor linearisation, svydesign(ids=~PSU, strata=~STRATUM, weights=~WEIGHT, nest=TRUE) on FULL 2025 wave; domain = complete cases via subset().\n")
 cat("svyglm quasibinomial; t-based inference.\n")
 
-raw <- read.csv("outputs/data/yrbs_2023_2025.csv", stringsAsFactors = FALSE)
+raw <- read.csv(file.path(ROOT, "outputs/data/yrbs_2023_2025.csv"), stringsAsFactors = FALSE)
 d <- raw[raw$year == 2025, , drop = FALSE]
 stopifnot(nrow(d) == 10710L, !any(is.na(d[, c("PSU", "STRATUM", "WEIGHT")])))
 d$pmh_high <- ifelse(!is.na(d$poor_mental_health), as.numeric(d$poor_mental_health >= 4), NA_real_)
@@ -20,7 +23,7 @@ d$active_d <- d$active_days - 1
 d$sleep_f <- factor(as.character(d$sleep), levels = c("5", "1", "2", "3", "4", "6", "7"))
 d$grade_f <- factor(as.character(d$grade), levels = as.character(1:5))
 
-py <- read.csv("outputs/r_check/statsmodels_full_2025.csv", stringsAsFactors = FALSE)
+py <- read.csv(file.path(ROOT, "outputs/r_check/statsmodels_full_2025.csv"), stringsAsFactors = FALSE)
 map <- c("(Intercept)" = "Intercept",
   "sm_grp2-5" = "C(sm_grp, Treatment('1'))[T.2-5]", "sm_grp6" = "C(sm_grp, Treatment('1'))[T.6]",
   "sm_grp7" = "C(sm_grp, Treatment('1'))[T.7]", "sm_grp8" = "C(sm_grp, Treatment('1'))[T.8]",

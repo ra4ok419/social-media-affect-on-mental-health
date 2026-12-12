@@ -1,6 +1,6 @@
 """Re-analysis for external reviewers (tasks 4-7): 8-level SM, leave-one-cluster-out,
 selection flow, missingness (not asked vs item nonresponse, IPW, delta/tipping MI).
-Run from repo root: python outputs/review_robust.py
+Run from repo root: python src/review_robust.py
 Imports helpers from analysis.py / robustness.py without modifying them."""
 from __future__ import annotations
 

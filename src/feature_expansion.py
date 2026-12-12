@@ -30,7 +30,7 @@ Architecture & guarantees:
     and G15 (30 repeats), and saves outputs/figures/13_feature_expansion.png.
 
 Run from workspace root:
-    python outputs/feature_expansion.py
+    python src/feature_expansion.py
 """
 
 from __future__ import annotations

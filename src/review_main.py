@@ -8,7 +8,7 @@
    fitted on identical rows.
 
 Does not modify existing scripts or data. Run from repo root:
-    python outputs/review_main.py
+    python src/review_main.py
 Writes outputs/review_main_report.md (tables are generated from the numbers printed here).
 """
 from __future__ import annotations
@@ -238,7 +238,7 @@ def load_with_race_sexid() -> pd.DataFrame:
 def build_report(T: dict) -> str:
     return f"""# Повторный анализ по замечаниям рецензентов: стандартизованные эффекты, контраст CDC, раса и сексуальная идентичность
 
-Скрипт: `outputs/review_main.py`. Все числа ниже сформированы из вывода скрипта (таблицы подставляются из расчёта). Данные: `outputs/data/yrbs_2023_2025.csv` (не изменялся), раса/этничность и сексуальная идентичность прочитаны из исходных `.dat`. Ассоциации, не причинные эффекты.
+Скрипт: `src/review_main.py`. Все числа ниже сформированы из вывода скрипта (таблицы подставляются из расчёта). Данные: `outputs/data/yrbs_2023_2025.csv` (не изменялся), раса/этничность и сексуальная идентичность прочитаны из исходных `.dat`. Ассоциации, не причинные эффекты.
 
 ## 1. Что сделано
 
@@ -516,7 +516,7 @@ def main() -> None:
             print(f"rows {outcome} {y}: project own complete={len(own)}, common (incl. race, sexid)={len(com)}")
     T["rows"] = md(["Исход", "Волна", "n, проектный набор (свои строки)", "n, общий набор строк"], sz)
 
-    (SCRIPT_DIR / "review_main_report.md").write_text(build_report(T), encoding="utf-8")
+    (ROOT / "outputs" / "review_main_report.md").write_text(build_report(T), encoding="utf-8")
     print("\nReport written: outputs/review_main_report.md")
 
 

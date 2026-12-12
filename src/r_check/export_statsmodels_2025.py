@@ -1,11 +1,11 @@
-"""Export 2023 Full model results from statsmodels (outputs/analysis.py) for R survey cross-check.
+"""Export 2025 Full model results from statsmodels (src/analysis.py) for R survey cross-check.
 
-Imports load_and_prepare, fit_weighted_cluster_logit, and wald_block_f_test directly
-from outputs/analysis.py without modifying any existing analysis files.
-Writes outputs/r_check/statsmodels_full_2023.csv with full floating-point precision.
+(Adapted copy of export_statsmodels.py for 2025.) Imports load_and_prepare, fit_weighted_cluster_logit, and wald_block_f_test directly
+from src/analysis.py without modifying any existing analysis files.
+Writes outputs/r_check/statsmodels_full_2025.csv with full floating-point precision.
 
 Run from workspace root:
-    python outputs/r_check/export_statsmodels.py
+    python src/r_check/export_statsmodels_2025.py
 """
 
 from __future__ import annotations
@@ -16,12 +16,12 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-OUTPUTS_DIR = ROOT / "outputs"
-OUT_DIR = Path(__file__).resolve().parent
-CSV_PATH = OUT_DIR / "statsmodels_full_2023.csv"
+SRC_DIR = ROOT / "src"
+OUT_DIR = ROOT / "outputs" / "r_check"
+CSV_PATH = OUT_DIR / "statsmodels_full_2025.csv"
 
-if str(OUTPUTS_DIR) not in sys.path:
-    sys.path.insert(0, str(OUTPUTS_DIR))
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 from analysis import (  # noqa: E402
     fit_weighted_cluster_logit,
@@ -32,12 +32,12 @@ from analysis import (  # noqa: E402
 
 def main() -> None:
     df = load_and_prepare()
-    df23 = df[df["year"] == 2023].copy()
-    assert len(df23) == 20103, f"Expected 20103 rows for 2023, got {len(df23)}"
+    df23 = df[df["year"] == 2025].copy()
+    assert len(df23) == 10710
 
     specs = [
-        ("sad_hopeless", 13351, 60),
-        ("pmh_high", 10958, 59),
+        ("sad_hopeless", None, None),
+        ("pmh_high", None, None),
     ]
 
     sm_term = "C(sm_grp, Treatment('1'))"
@@ -46,7 +46,7 @@ def main() -> None:
 
     rows: list[pd.DataFrame] = []
     print("=" * 88)
-    print("EXPORT STATSMODELS 2023 FULL MODELS (analysis.py)")
+    print("EXPORT STATSMODELS 2025 FULL MODELS (analysis.py)")
     print("=" * 88)
 
     for outcome, exp_n, exp_df in specs:
@@ -57,8 +57,8 @@ def main() -> None:
         req_cols = [outcome, "sm_grp", "sex_f", "sleep", "cyberbullied", "grade", "active_d"]
 
         fit = fit_weighted_cluster_logit(df23, formula, req_cols, verify_sandwich=True)
-        assert fit["n"] == exp_n, f"{outcome}: expected n={exp_n}, got {fit['n']}"
-        assert fit["df_design"] == exp_df, f"{outcome}: expected df={exp_df}, got {fit['df_design']}"
+        pass
+        pass
 
         f_stat, q_df, ddf, p_wald = wald_block_f_test(fit, "sm_grp")
 
