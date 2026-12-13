@@ -589,7 +589,7 @@ def make_figures(
     rho_2023: pd.DataFrame,
     rho_2025: pd.DataFrame,
 ) -> list[Path]:
-    """Create 6 publication-quality figures in outputs/figures/."""
+    """Create figures 02-06 in outputs/figures/ (figure 01: src/fig01_shares.py)."""
     FIG_OUT_DIR.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update(
         {
@@ -623,133 +623,8 @@ def make_figures(
         "8\n>Once\n/hr",
     ]
 
-    # -------------------------------------------------------------------------
-    # Figure 1: Sad/hopeless and Poor mental health by social media (2023 vs 2025)
-    # -------------------------------------------------------------------------
-    fig, axes = plt.subplots(1, 2, figsize=(14.4, 6.2), sharey=False)
-
-    for ax, metric_w, metric_u, n_col, ylabel, title in [
-        (
-            axes[0],
-            "sad_wgt",
-            "sad_unw",
-            "n_sad",
-            "Prevalence (%)",
-            "Persistent Sadness/Hopelessness (Past 12 Months)",
-        ),
-        (
-            axes[1],
-            "pmh_wgt",
-            "pmh_unw",
-            "n_pmh",
-            "Prevalence (%)",
-            "Poor Mental Health: Most of the Time / Always (Past 30 Days)",
-        ),
-    ]:
-        n_rows: list[tuple[str, str, list[int]]] = []
-        for yr, col, mk in [("2023", c_2023, "o"), ("2025", c_2025, "s")]:
-            sub = sm_prev[sm_prev["wave"] == yr].sort_values("code")
-            x_vals = sub["code"].to_numpy()
-            y_vals = sub[metric_w].to_numpy()
-            n_vals = sub[n_col].to_numpy(dtype=int)
-            big_idx = np.where(n_vals >= 100)[0].tolist()
-            small_idx = np.where(n_vals < 100)[0].tolist()
-            ax.plot(
-                x_vals,
-                y_vals,
-                color=col,
-                marker=mk,
-                markevery=big_idx,
-                linewidth=2.2,
-                markersize=6,
-                markerfacecolor=col,
-                markeredgecolor=col,
-                label=f"{yr} (weighted)",
-                zorder=3,
-            )
-            if small_idx:
-                ax.plot(
-                    x_vals[small_idx],
-                    y_vals[small_idx],
-                    linestyle="None",
-                    marker=mk,
-                    markersize=6.6,
-                    markerfacecolor="white",
-                    markeredgecolor=col,
-                    markeredgewidth=1.8,
-                    zorder=5,
-                )
-            ax.plot(
-                x_vals,
-                sub[metric_u].to_numpy(),
-                color=col,
-                linestyle="--",
-                linewidth=1.1,
-                alpha=0.65,
-                label=f"{yr} (unweighted)",
-                zorder=2,
-            )
-            n_rows.append((f"{yr} n", col, n_vals.tolist()))
-        ax.set_title(title)
-        ax.set_xlabel("Social Media Frequency", labelpad=50)
-        ax.set_ylabel(ylabel)
-        ax.set_xticks(sm_x)
-        ax.set_xticklabels(sm_tick_labels_compact, fontsize=8.2)
-        ax.set_xlim(0.45, 8.45)
-        ax.set_ylim(0, 62)
-        ax.grid(axis="y", linestyle=":", alpha=0.6)
-        ax.legend(frameon=False, ncol=2)
-
-        trans = ax.get_xaxis_transform()
-        for row_idx, (row_lbl, row_col, row_ns) in enumerate(n_rows):
-            y_pos_txt = -0.195 - row_idx * 0.055
-            ax.text(
-                0.42,
-                y_pos_txt,
-                row_lbl,
-                transform=trans,
-                ha="right",
-                va="top",
-                fontsize=7.6,
-                color=row_col,
-                fontweight="bold",
-                clip_on=False,
-            )
-            for x_v, n_v in zip(sm_x, row_ns):
-                ax.text(
-                    x_v,
-                    y_pos_txt,
-                    f"{n_v}",
-                    transform=trans,
-                    ha="center",
-                    va="top",
-                    fontsize=7.6,
-                    color=row_col,
-                    fontweight="bold" if n_v < 100 else "normal",
-                    clip_on=False,
-                )
-
-    fig.suptitle(
-        "Mental Health Outcomes Across Social Media Frequency Levels (YRBS 2023 vs 2025; Point Estimates)",
-        fontsize=12.5,
-        fontweight="bold",
-        y=0.985,
-    )
-    fig.text(
-        0.5,
-        0.012,
-        "Unweighted cell n shown below x-axis; hollow marker: n < 100.",
-        ha="center",
-        va="bottom",
-        fontsize=8.8,
-        color="#333333",
-        style="italic",
-    )
-    fig.tight_layout(rect=[0.03, 0.05, 1, 0.94])
-    p1 = FIG_OUT_DIR / "01_mental_health_by_social_media_wave.png"
-    fig.savefig(p1, dpi=150)
-    plt.close(fig)
-    saved.append(p1)
+    # Figure 1 is drawn by src/fig01_shares.py from the R survey shares (outputs/r_primary/shares_fig01.csv),
+    # because its 95% CIs come from R, which runs after this script.
 
     # -------------------------------------------------------------------------
     # Figure 2: Mental health by social media split by sex (2023 vs 2025)

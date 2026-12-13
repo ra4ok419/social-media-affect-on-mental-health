@@ -13,7 +13,7 @@ Raw inputs are the CDC Youth Risk Behavior Survey (YRBS) national high-school da
 | `2025XXH-Formats-Program.sas` | 18 092 | 2026-12-08 |
 
 The files sit in the repository root. The column layout, variable labels and code labels are read
-from the SAS programs and checked by `outputs/eda.py` and `outputs/data_loader.py`.
+from the SAS programs and checked by `src/eda.py` and `src/data_loader.py`.
 
 License: YRBS data are produced by the U.S. Centers for Disease Control and Prevention and are in the
 public domain.

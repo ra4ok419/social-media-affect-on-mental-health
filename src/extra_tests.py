@@ -1,6 +1,6 @@
 """Extra Statistical Tests & Diagnostics for CDC YRBS 2023 (Main) & 2025 (Replication).
 
-Extends the reviewed main analysis (outputs/analysis.py) without modifying it:
+Extends the reviewed main analysis (src/analysis.py) without modifying it:
   1. Rao-Scott design-adjusted chi-square test of independence (1st-order & 2nd-order F)
      for 2023 social_media group (5 levels) x sad_hopeless and x poor_mental_health 4-5,
      with stratified cluster Taylor linearisation and SRS self-check assert.
@@ -21,7 +21,7 @@ Extends the reviewed main analysis (outputs/analysis.py) without modifying it:
      (c) all unique social_media-related p-values reported in analysis_report.md for 2023.
 
 Run from workspace root:
-    python outputs/extra_tests.py
+    python src/extra_tests.py
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from scipy import stats
 from statsmodels.stats.multitest import multipletests
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
-# Import reviewed helpers from outputs/analysis.py without editing it
+# Import reviewed helpers from src/analysis.py without editing it
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))

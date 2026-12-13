@@ -2,3 +2,5 @@
 *.dat text eol=crlf
 *.sas text eol=crlf
 SHA256SUMS text eol=lf
+# Self-contained Plotly report (5 MB): keep it out of GitHub language stats
+outputs/report.html linguist-generated

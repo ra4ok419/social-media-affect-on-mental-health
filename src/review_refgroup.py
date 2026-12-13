@@ -1,8 +1,10 @@
 """Reference group "never use social media" (sm_grp=1) in the full-model samples: n, events, weighted share, Kish n_eff.
-Usage (repo root): python outputs/review_refgroup.py . > outputs/review_refgroup_out.txt
+Usage: python src/review_refgroup.py [ROOT] > outputs/review_refgroup_out.txt  (ROOT defaults to the repo root)
 """
 import sys
-sys.path.insert(0, sys.argv[1] + "/outputs")
+from pathlib import Path
+ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
 from analysis import load_and_prepare
 df = load_and_prepare()
 cols = ["sm_grp", "sex_f", "sleep", "cyberbullied", "grade", "active_d", "WEIGHT", "stratum_id", "cluster"]

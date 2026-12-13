@@ -50,6 +50,8 @@ from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
+import r_primary_io as rio
+
 # Reproducibility seed
 SEED = 42
 np.random.seed(SEED)
@@ -99,7 +101,7 @@ def print_descriptive_2023(df23: pd.DataFrame) -> None:
     print("=" * 88)
     print("SECTION 1: 2023 DESCRIPTIVE WEIGHTED PREVALENCE BY SOCIAL MEDIA")
     print("=" * 88)
-    print("Note: Weighted % are WEIGHT-weighted point estimates (matching outputs/eda.py).")
+    print("Note: Weighted % are WEIGHT-weighted point estimates (matching src/eda.py).")
 
     # 1A. Full 8 raw levels (exact match check against EDA)
     print("\n--- 1A. 2023 by raw social_media code (1-8) ---")
@@ -330,14 +332,27 @@ def print_or_table(fit_info: dict, title: str, terms: list[str] | None = None, r
     tbl = fit_info["table"]
     if terms is not None:
         tbl = tbl.loc[terms]
-    print(f"  {'Term':<30s} | {ratio_label:>7s} {'95% t-CI':>17s} | {'p (t)':>8s}")
-    print("  " + "-" * 69)
+    chk = "CI_lo_sm" in tbl.columns  # R intervals with a statsmodels check column
+    src = "R survey" if chk else "statsmodels"
+    print(f"  {'Term':<30s} | {ratio_label:>7s} {'95% t-CI':>17s} | {'p (t)':>8s}"
+          + (f" | {'statsmodels CI (check)':>22s} {'p_sm':>8s} {'SE R/sm':>7s}" if chk else "") + f"   [{src}]")
+    print("  " + "-" * (69 + (42 if chk else 0)))
     for raw_name, row in tbl.iterrows():
         if raw_name == "Intercept":
             continue
         lbl = clean_term_name(raw_name)
         ci_str = f"[{row['CI_lo']:.2f}, {row['CI_hi']:.2f}]"
-        print(f"  {lbl:<30s} | {row['OR']:7.2f} {ci_str:>17s} | {format_p(row['p']):>8s}")
+        extra = (f" | {'[%.2f, %.2f]' % (row['CI_lo_sm'], row['CI_hi_sm']):>22s} {format_p(row['p_sm']):>8s} {row['se_ratio']:7.3f}"
+                 if chk else "")
+        print(f"  {lbl:<30s} | {row['OR']:7.2f} {ci_str:>17s} | {format_p(row['p']):>8s}{extra}")
+
+
+def r_block_line(fit_info: dict, substr: str, wave: int, outcome: str, model: str, name: str) -> tuple[float, int, int, float]:
+    """R block Wald F (primary df = G - H) plus the statsmodels value as a check."""
+    f_r, q_r, df_r, p_r, p_res = rio.block(wave, outcome, model, name)
+    f_s, q_s, _, p_s = wald_block_f_test(fit_info, substr)
+    assert q_r == q_s, (q_r, q_s)
+    return f_r, q_r, df_r, p_r, f"[R survey; p at df.residual={format_p(p_res)}; statsmodels check F={f_s:.2f}, p={format_p(p_s)}]"
 
 
 def print_contrast_line(label: str, c: dict) -> None:
@@ -649,6 +664,10 @@ def main() -> None:
         "Student's t with df = G - H (clusters - strata); joint/block Wald tests use F(q, G - H).\n"
         "Approximates (without within-stratum score centering or FPC) full design-based Taylor linearisation.\n"
         "Sleep reference = 8h (code 5, CDC teen minimum & 2023 trough). Per-model complete cases (no imputation).\n"
+        "PRIMARY INTERVALS for the Full and interaction models (ORs, CIs, p, block F-tests, Q4 contrasts) come from\n"
+        "R survey::svyglm (outputs/r_primary/*.csv, src/r_primary/primary_intervals.R; Taylor linearisation, t with\n"
+        "df = degf(domain) = G - H); statsmodels values are printed only as a check. Unadjusted, Core and\n"
+        "sex-stratified models below remain statsmodels.\n"
     )
 
     # -------------------------------------------------------------------------
@@ -722,7 +741,7 @@ def main() -> None:
         print(f"  Joint Wald F-test (sm_grp): F({q_c}, {df_c})={f_c:.2f}, p={format_p(p_c)}")
 
         # Full adjusted (Q2b: + grade + active_days) — MAIN ADJUSTED MODEL
-        fit_f = fit_weighted_cluster_logit(df23, *fmap["full"])
+        fit_f = rio.apply_r(fit_weighted_cluster_logit(df23, *fmap["full"]), 2023, outcome, "full")
         fits_2023[outcome]["full"] = fit_f
 
         # Like-for-like Unadjusted refit on the exact Full-model complete-case sample
@@ -735,9 +754,9 @@ def main() -> None:
         print_or_table(fit_u_cc, f"[2023 Q2 Unadjusted on Full-model sample (like-for-like) — {outcome}]")
         print(f"  Joint Wald F-test (sm_grp): F({q_ucc}, {df_ucc})={f_ucc:.2f}, p={format_p(p_ucc)}")
 
-        f_f, q_f, df_f, p_f = wald_block_f_test(fit_f, "sm_grp")
+        f_f, q_f, df_f, p_f, chk_f = r_block_line(fit_f, "sm_grp", 2023, outcome, "full", "sm_grp")
         print_or_table(fit_f, f"[2023 Q2 Full Adjusted (+ grade + active_days) — {outcome}]")
-        print(f"  Joint Wald F-test (sm_grp): F({q_f}, {df_f})={f_f:.2f}, p={format_p(p_f)}")
+        print(f"  Joint Wald F-test (sm_grp): F({q_f}, {df_f})={f_f:.2f}, p={format_p(p_f)} {chk_f}")
         print_contrast_line("Full shape contrast: SM 7 vs 6", linear_contrast_t_test(fit_f, sm7_key, sm6_key))
         print_contrast_line("Full shape contrast: SM 8 vs 6", linear_contrast_t_test(fit_f, sm8_key, sm6_key))
 
@@ -754,16 +773,16 @@ def main() -> None:
         ("pmh_high", "poor_mental_health 4-5"),
     ]:
         fmap = formulas_for(outcome)
-        fit_int = fit_weighted_cluster_logit(df23, *fmap["interact"])
+        fit_int = rio.apply_r(fit_weighted_cluster_logit(df23, *fmap["interact"]), 2023, outcome, "interact")
         int_terms = [t for t in fit_int["table"].index if ":sex_f" in t]
-        f_i, q_i, df_i, p_i = wald_block_f_test(fit_int, ":sex_f")
+        f_i, q_i, df_i, p_i, chk_i = r_block_line(fit_int, ":sex_f", 2023, outcome, "interact", "sm_grp:sex")
         print_or_table(
             fit_int,
             f"[2023 Q3 Interaction (Full + sm_grp*sex_f) — {out_label}]",
             terms=int_terms,
             ratio_label="ROR",
         )
-        print(f"  Joint Wald F-test (sm_grp x sex): F({q_i}, {df_i})={f_i:.2f}, p={format_p(p_i)}")
+        print(f"  Joint Wald F-test (sm_grp x sex): F({q_i}, {df_i})={f_i:.2f}, p={format_p(p_i)} {chk_i}")
 
         # Sex-stratified Full adjusted models (2023)
         for sex_val, sex_lbl in [(1.0, "Female"), (0.0, "Male")]:
@@ -813,23 +832,25 @@ def main() -> None:
             r = tbl.loc[term]
             print(f"  {lbl:<34s} | {r['OR']:6.2f} [{r['CI_lo']:.2f}, {r['CI_hi']:.2f}] | {format_p(r['p']):>8s}")
 
-        print("\n  Formal linear Wald contrasts (ratio of ORs, t-based with df=G-H):")
-        c_cyber = linear_contrast_t_test(fit_f, "cyberbullied", sm8_key)
-        c_sleep = linear_contrast_t_test(fit_f, sleep4_key, sm8_key)
-        print_contrast_line("beta_cyberbullied - beta_SM8", c_cyber)
-        print_contrast_line("beta_sleep<=4h   - beta_SM8", c_sleep)
+        print("\n  Formal linear Wald contrasts (ratio of ORs, t-based with df=G-H; R survey, statsmodels check):")
+        for lbl, a, r_lbl in [("beta_cyberbullied - beta_SM8", "cyberbullied", "cyber_minus_sm8"),
+                              ("beta_sleep<=4h   - beta_SM8", sleep4_key, "sleep4_minus_sm8")]:
+            c_r, c_s = rio.contrast(2023, outcome, r_lbl), linear_contrast_t_test(fit_f, a, sm8_key)
+            assert abs(np.log(c_r["ratio"]) - np.log(c_s["ratio"])) < rio.TOL_LOGOR
+            print_contrast_line(lbl, c_r)
+            print(f"  {'':<36s}  statsmodels check: [{c_s['CI_lo']:.2f}, {c_s['CI_hi']:.2f}], p={format_p(c_s['p'])}")
 
         print("\n  Block Wald F-tests (Full model, F(q, G-H)):")
-        for blk_lbl, substr in [
-            ("sleep (6 levels vs 8h)", "sleep"),
-            ("cyberbullied (Yes vs No)", "cyberbullied"),
-            ("sex (Female vs Male)", "sex_f"),
-            ("active_days (per +1 day)", "active_d"),
-            ("sm_grp (4 levels vs 1)", "sm_grp"),
-            ("grade (4 levels vs 9th)", "grade"),
+        for blk_lbl, substr, r_name in [
+            ("sleep (6 levels vs 8h)", "sleep", "sleep"),
+            ("cyberbullied (Yes vs No)", "cyberbullied", "cyberbullied"),
+            ("sex (Female vs Male)", "sex_f", "sex"),
+            ("active_days (per +1 day)", "active_d", "active_d"),
+            ("sm_grp (4 levels vs 1)", "sm_grp", "sm_grp"),
+            ("grade (4 levels vs 9th)", "grade", "grade"),
         ]:
-            f_v, q_v, df_v, pv = wald_block_f_test(fit_f, substr)
-            print(f"    {blk_lbl:<26s}: F({q_v}, {df_v})={f_v:7.2f}, p={format_p(pv)}")
+            f_v, q_v, df_v, pv, chk_v = r_block_line(fit_f, substr, 2023, outcome, "full", r_name)
+            print(f"    {blk_lbl:<26s}: F({q_v}, {df_v})={f_v:7.2f}, p={format_p(pv)} {chk_v}")
 
     # -------------------------------------------------------------------------
     # Section 5: Q5 (2025 Replication Check)
@@ -844,11 +865,11 @@ def main() -> None:
         ("pmh_high", "poor_mental_health 4-5 (SECOND outcome)"),
     ]:
         fmap = formulas_for(outcome)
-        fit_25 = fit_weighted_cluster_logit(df25, *fmap["full"])
+        fit_25 = rio.apply_r(fit_weighted_cluster_logit(df25, *fmap["full"]), 2025, outcome, "full")
         fits_2025[outcome] = fit_25
-        f_25, q_25, df_25, p_25 = wald_block_f_test(fit_25, "sm_grp")
+        f_25, q_25, df_25, p_25, chk_25 = r_block_line(fit_25, "sm_grp", 2025, outcome, "full", "sm_grp")
         print_or_table(fit_25, f"[2025 Q5 Full Adjusted — {out_label}]")
-        print(f"  Joint Wald F-test (sm_grp, 2025): F({q_25}, {df_25})={f_25:.2f}, p={format_p(p_25)}")
+        print(f"  Joint Wald F-test (sm_grp, 2025): F({q_25}, {df_25})={f_25:.2f}, p={format_p(p_25)} {chk_25}")
 
         # Side-by-side 2023 vs 2025 comparison table
         t23 = fits_2023[outcome]["full"]["table"]
@@ -878,13 +899,13 @@ def main() -> None:
             print(f"  {clean_term_name(term):<30s} | {s23:>21s} | {s25:>21s}")
 
         # Quick Q3 interaction replication check in 2025
-        fit_int_25 = fit_weighted_cluster_logit(df25, *fmap["interact"])
-        f_i25, q_i25, df_i25, p_i25 = wald_block_f_test(fit_int_25, ":sex_f")
+        fit_int_25 = rio.apply_r(fit_weighted_cluster_logit(df25, *fmap["interact"]), 2025, outcome, "interact")
+        f_i25, q_i25, df_i25, p_i25, chk_i25 = r_block_line(fit_int_25, ":sex_f", 2025, outcome, "interact", "sm_grp:sex")
         r8 = fit_int_25["table"].loc["C(sm_grp, Treatment('1'))[T.8]:sex_f"]
         print(
             f"  2025 Q3 interaction check (sm_grp x sex): joint Wald F({q_i25}, {df_i25})={f_i25:.2f}, "
             f"p={format_p(p_i25)}; SM(8)xFemale ROR={r8['OR']:.2f} "
-            f"[{r8['CI_lo']:.2f}, {r8['CI_hi']:.2f}], p={format_p(r8['p'])}"
+            f"[{r8['CI_lo']:.2f}, {r8['CI_hi']:.2f}], p={format_p(r8['p'])} {chk_i25}"
         )
 
     # -------------------------------------------------------------------------

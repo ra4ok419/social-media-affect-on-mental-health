@@ -1,4 +1,4 @@
-"""Optional reviewer-requested analyses (C1-C4). Run from repo root: python outputs/review_extra.py
+"""Optional reviewer-requested analyses (C1-C4). Run from repo root: python src/review_extra.py
 
 C1 TOST equivalence of year ratio of ORs (pooled model, as temporal.py B4)
 C2 cluster-bootstrap CI for dAUC (LightGBM - LR), trained 2023, tested 2025

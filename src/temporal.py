@@ -1,6 +1,6 @@
 """Temporal Transfer & Updating Analysis: CDC YRBS 2023 -> 2025.
 
-Extends the reviewed main analysis (outputs/analysis.py) without modifying it:
+Extends the reviewed main analysis (src/analysis.py) without modifying it:
   B1. Harmonization & distribution drift (2023 vs 2025):
       - Asserts identical observed code sets across 2023 and 2025 for every model
         variable and both outcomes.
@@ -31,7 +31,7 @@ Extends the reviewed main analysis (outputs/analysis.py) without modifying it:
         year x cyberbullied (and omnibus), plus year-specific ORs with 95% t-CIs.
 
 Run from workspace root:
-    python outputs/temporal.py
+    python src/temporal.py
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ from statsmodels.tools.sm_exceptions import (
     PerfectSeparationWarning,
 )
 
-# Import reviewed helpers from outputs/analysis.py without editing it
+# Import reviewed helpers from src/analysis.py without editing it
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -1133,7 +1133,7 @@ def run_b4_pooled_interactions(df: pd.DataFrame) -> None:
     print("Inference: Cluster-robust SE by (year, STRATUM, PSU); Wald F(q, G - H) with pooled df = G - H.")
     print("Note: Wald F (not likelihood-ratio test, since weighted GLM is a pseudo-likelihood).")
     print("      Wald F = chi2/q with denominator df = G - H is slightly anti-conservative vs Korn-Graubard")
-    print("      (denominator G - H - q + 1) and is retained for consistency with outputs/analysis.py.")
+    print("      (denominator G - H - q + 1) and is retained for consistency with src/analysis.py.")
     print("Hypotheses for each interaction block:")
     print("  H0: All year x predictor interaction coefficients in the block = 0 (association unchanged 2023 -> 2025).")
     print("  H1: At least one year x predictor interaction coefficient != 0 (association changed between 2023 and 2025).")

@@ -1,5 +1,5 @@
 # Python 3.11.9 (CPU-only torch)
-# R 4.6.2 + package survey 4.5 (used for outputs/r_check/svyglm_check.R)
+# R 4.6.2 + package survey 4.5 (used for src/r_check/svyglm_check.R)
 pandas==3.0.6
 numpy==2.4.6
 scipy==1.17.1
